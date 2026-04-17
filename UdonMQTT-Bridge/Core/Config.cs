@@ -1,0 +1,251 @@
+﻿using System;
+using System.IO;
+using System.Text.Json;
+
+namespace UdonMQTT
+{
+    public class Config
+    {
+        public string BrokerAddress { get; set; }
+        public int Port { get; set; }
+        public string BaseTopic { get; set; }
+        public string JoinWorldTopic { get; set; }
+        public string Username { get; set; }
+        public string Password { get; set; }
+        public bool UseTLS { get; set; }
+        public bool AllowUntrustedCert { get; set; }
+        public bool IgnoreCertErrors { get; set; }
+        public int LogparserIntervalMS { get; set; }
+        public int ChunkIntervalMS { get; set; }
+        public int ChunkSize { get; set; }
+        public int KeyUpdateIntervalMinutes { get; set; }
+        public int KeyGracePeriodMinutes { get; set; }
+        public string PrometheusMetricsHost { get; set; }
+        public int PrometheusMetricsPort { get; set; }
+        public int MaxCharsPerSecond { get; set; }
+        public int MinNewlineIntervalMs { get; set; }
+        public int MaxBurstChars { get; set; }
+        public int MaxMessageSizeBytes { get; set; }
+        public int LogSearchTimeoutSeconds { get; set; }
+
+        public int MinVrcProcessSeconds { get; set; }
+
+        public bool DebugMode { get; set; }
+        public bool AutoStartOnLaunch { get; set; }
+
+        /// <summary>
+        /// Central place for all default values.
+        /// When adding new config properties, define their defaults here.
+        /// </summary>
+        private static Config CreateDefaultConfig()
+        {
+            return new Config
+            {
+                BrokerAddress = "localhost",
+                Port = 1883,
+                BaseTopic = "udonmqtt",
+                JoinWorldTopic = "udonmqtt/bridge/joinworld",
+                Username = "udonmqtt",
+                Password = "udonmqtt",
+                UseTLS = false,
+                AllowUntrustedCert = false,
+                IgnoreCertErrors = false,
+                LogparserIntervalMS = 50,
+                ChunkIntervalMS = 16,
+                ChunkSize = 128,
+                KeyUpdateIntervalMinutes = 1,
+                KeyGracePeriodMinutes = 1,
+                PrometheusMetricsHost = "127.0.0.1",
+                PrometheusMetricsPort = 9100,
+                MaxCharsPerSecond = 400,
+                MinNewlineIntervalMs = 800,
+                MaxBurstChars = 800,
+                MaxMessageSizeBytes = 4096,
+                LogSearchTimeoutSeconds = 30,
+                MinVrcProcessSeconds = 20,
+                DebugMode = false,
+                AutoStartOnLaunch = false
+            };
+        }
+
+        public Config LoadOrCreateConfig(string configFilePath)
+        {
+            Config config = null;
+
+            JsonDocument rawDoc = null;
+
+            if (File.Exists(configFilePath))
+            {
+                try
+                {
+                    string json = File.ReadAllText(configFilePath);
+                    config = JsonSerializer.Deserialize<Config>(json);
+                    rawDoc = JsonDocument.Parse(json);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("Failed to read/parse config, using defaults. Error: " + ex.Message);
+                    config = null;
+                }
+            }
+
+            var defaultConfig = CreateDefaultConfig();
+
+            // If file doesn't exist or couldn't be parsed: create full default config
+            if (config == null)
+            {
+                config = defaultConfig;
+                SaveConfig(config, configFilePath);
+                Console.WriteLine("Default MQTT config created at: " + configFilePath);
+                return config;
+            }
+
+            // Merge: fill missing/zero/empty values from defaults (for new settings)
+            bool changed = false;
+
+            if (string.IsNullOrWhiteSpace(config.BrokerAddress))
+            {
+                config.BrokerAddress = defaultConfig.BrokerAddress;
+                changed = true;
+            }
+
+            if (config.Port == 0)
+            {
+                config.Port = defaultConfig.Port;
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.BaseTopic))
+            {
+                config.BaseTopic = defaultConfig.BaseTopic;
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.JoinWorldTopic))
+            {
+                config.JoinWorldTopic = defaultConfig.JoinWorldTopic;
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.Username))
+            {
+                config.Username = defaultConfig.Username;
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.Password))
+            {
+                config.Password = defaultConfig.Password;
+                changed = true;
+            }
+
+            // UseTLS, AllowUntrustedCert, IgnoreCertErrors are left as-is (false is valid user value).
+            // DebugMode and AutoStartOnLaunch use key-presence checks below.
+
+            if (config.LogparserIntervalMS <= 0)
+            {
+                config.LogparserIntervalMS = defaultConfig.LogparserIntervalMS;
+                changed = true;
+            }
+
+            if (config.ChunkIntervalMS <= 0)
+            {
+                config.ChunkIntervalMS = defaultConfig.ChunkIntervalMS;
+                changed = true;
+            }
+
+            if (config.ChunkSize <= 0)
+            {
+                config.ChunkSize = defaultConfig.ChunkSize;
+                changed = true;
+            }
+
+            if (config.KeyUpdateIntervalMinutes <= 0)
+            {
+                config.KeyUpdateIntervalMinutes = defaultConfig.KeyUpdateIntervalMinutes;
+                changed = true;
+            }
+
+            if (config.KeyGracePeriodMinutes <= 0)
+            {
+                config.KeyGracePeriodMinutes = defaultConfig.KeyGracePeriodMinutes;
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.PrometheusMetricsHost))
+            {
+                config.PrometheusMetricsHost = defaultConfig.PrometheusMetricsHost;
+                changed = true;
+            }
+
+            if (config.PrometheusMetricsPort == 0)
+            {
+                config.PrometheusMetricsPort = defaultConfig.PrometheusMetricsPort;
+                changed = true;
+            }
+
+            if (config.MaxCharsPerSecond <= 0)
+            {
+                config.MaxCharsPerSecond = defaultConfig.MaxCharsPerSecond;
+                changed = true;
+            }
+
+            if (config.MinNewlineIntervalMs <= 0)
+            {
+                config.MinNewlineIntervalMs = defaultConfig.MinNewlineIntervalMs;
+                changed = true;
+            }
+
+            if (config.MaxBurstChars <= 0)
+            {
+                config.MaxBurstChars = defaultConfig.MaxBurstChars;
+                changed = true;
+            }
+
+            if (config.MaxMessageSizeBytes <= 0)
+            {
+                config.MaxMessageSizeBytes = defaultConfig.MaxMessageSizeBytes;
+                changed = true;
+            }
+
+            if (config.LogSearchTimeoutSeconds <= 0)
+            {
+                config.LogSearchTimeoutSeconds = defaultConfig.LogSearchTimeoutSeconds;
+                changed = true;
+            }
+
+            if (config.MinVrcProcessSeconds <= 0)
+            {
+                config.MinVrcProcessSeconds = defaultConfig.MinVrcProcessSeconds;
+                changed = true;
+            }
+
+            if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.DebugMode), out _))
+            {
+                config.DebugMode = defaultConfig.DebugMode;
+                changed = true;
+            }
+
+            if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.AutoStartOnLaunch), out _))
+            {
+                config.AutoStartOnLaunch = defaultConfig.AutoStartOnLaunch;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                SaveConfig(config, configFilePath);
+                Console.WriteLine("MQTT config updated with new default values at: " + configFilePath);
+            }
+
+            return config;
+        }
+
+        public Config SaveConfig(Config config, string configFilePath)
+        {
+            string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(configFilePath, json);
+            return config;
+        }
+    }
+}
