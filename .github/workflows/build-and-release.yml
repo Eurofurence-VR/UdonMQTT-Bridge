@@ -64,14 +64,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v3
         with:
           name: UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.display }}
           path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
           if-no-files-found: error
 
       - name: Upload zipped asset as artifact (for release job)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v3
         with:
           name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
           path: UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
@@ -94,10 +94,8 @@ jobs:
           fi
 
       - name: Download all zipped build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v3
         with:
-          pattern: release-zips-*
-          merge-multiple: true
           path: ./dist
 
       - name: Create GitHub Release
@@ -107,6 +105,6 @@ jobs:
           name: ${{ steps.tag.outputs.tag }}
           prerelease: ${{ fromJSON(github.event.inputs.prerelease || 'false') }}
           files: |
-            dist/*.zip
+            dist/**/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
