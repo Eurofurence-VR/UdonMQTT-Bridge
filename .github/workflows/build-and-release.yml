@@ -56,7 +56,7 @@ jobs:
           --output "${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}"
 
       - name: Zip published output (7-Zip max compression)
-        shell: pwsh
+        shell: powershell
         run: |
           $src     = "${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}"
           $zipName = "UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip"
