@@ -29,6 +29,14 @@ namespace UdonMQTT
         const uint WM_CHAR = 0x0102; // Sends a character input
         const string VRCHAT_WINDOW_TITLE = "VRChat";
 
+        // Line delimiter typed after each base64 line. A plain printable ASCII char
+        // outside the base64 alphabet — deliberately NOT '\n': Enter is the one key
+        // that could submit VRChat UI (chatbox) if a text field ever has focus, and
+        // the historic MinNewlineIntervalMs safety margin existed only to keep Enter
+        // presses rare. With '|' no Enter is ever posted and the line interval is a
+        // pure pacing knob. The world accepts '|', '\n' and '\r' as terminators.
+        const char LINE_DELIMITER = '|';
+
         public const int MAX_ACTIVE_CONNECTIONS = 256;
         public const int MAX_USABLE_CONNECTIONS = 255;
         public const int HELPER_CONNECTION_ID = 255;
@@ -45,6 +53,14 @@ namespace UdonMQTT
         private static int maxRecordsPerLine;
         private static int maxRecordsPerConnectionPerLine;
         private static int maxMessageSizeBytes;
+        private static int perConnectionMinIntervalMs;
+
+        // Per-connection pacing: with fast line intervals the per-line record cap no
+        // longer bounds a single connection's dispatch rate, but consumer-side
+        // NetworkCalling relays still do (TTT ReceiveGameState: 3/s). A connection is
+        // only served again after this interval — 2 records per 700 ms ≈ 2.86/s keeps
+        // the exact guarantee the old 800 ms Enter slot provided implicitly.
+        private readonly long[] _lastServedMs = new long[MAX_USABLE_CONNECTIONS];
 
         // ---- Safety throttles ----
         private static int maxCharsPerSecond;
@@ -152,6 +168,7 @@ namespace UdonMQTT
             maxRecordsPerLine = _config.MaxRecordsPerLine;
             maxRecordsPerConnectionPerLine = _config.MaxRecordsPerConnectionPerLine;
             maxMessageSizeBytes = _config.MaxMessageSizeBytes;
+            perConnectionMinIntervalMs = _config.PerConnectionMinIntervalMs;
             lock (_rateLock)
             {
                 _charTokens = maxCharsPerSecond; // start "full"
@@ -172,6 +189,12 @@ namespace UdonMQTT
             for (int i = 0; i < MAX_ACTIVE_CONNECTIONS; i++)
             {
                 messageBuffer[i] = new ConcurrentQueue<ConnectionResponse>();
+            }
+            for (int i = 0; i < MAX_USABLE_CONNECTIONS; i++)
+            {
+                // "Never served" — 0 would read as served-at-process-start and put every
+                // fresh connection on cooldown until the app outlives the interval.
+                _lastServedMs[i] = -1_000_000_000;
             }
         }
 
@@ -357,6 +380,10 @@ namespace UdonMQTT
                 {
                     int idx = (scanBase + step) % MAX_USABLE_CONNECTIONS;
                     if (perConn[idx] >= maxRecordsPerConnectionPerLine) continue;
+                    // Per-connection pacing: not served again until the interval elapsed
+                    // (applies to the unconditional first take too — the cooldown always
+                    // expires, so anti-starvation is unaffected).
+                    if (perConn[idx] == 0 && _clock.ElapsedMilliseconds - _lastServedMs[idx] < perConnectionMinIntervalMs) continue;
                     if (!messageBuffer[idx].TryPeek(out var head)) continue;
 
                     if (records == 0)
@@ -368,6 +395,7 @@ namespace UdonMQTT
                             totalBytes += head.utf8ByteLen;
                             records++;
                             perConn[idx]++;
+                            _lastServedMs[idx] = _clock.ElapsedMilliseconds;
                             firstTaken = idx;
                             progress = true;
                             if (totalBytes > maxBatchContainerBytes)
@@ -387,6 +415,7 @@ namespace UdonMQTT
                             totalBytes += head.utf8ByteLen;
                             records++;
                             perConn[idx]++;
+                            _lastServedMs[idx] = _clock.ElapsedMilliseconds;
                             progress = true;
                         }
                     }
@@ -459,7 +488,7 @@ namespace UdonMQTT
             }
 
             WaitForChars(1);
-            if (!PostChar(hWnd, '\n'))
+            if (!PostChar(hWnd, LINE_DELIMITER))
             {
                 Console.WriteLine("[WARN] PostMessage quota exhausted at line terminator; aborting line.");
                 _needResidueFlush = true;
@@ -538,7 +567,7 @@ namespace UdonMQTT
                     // exist that the wiped flag was needed for.
                     WaitForNewlineSlot();
                     WaitForChars(1);
-                    if (PostChar(hWnd, '\n'))
+                    if (PostChar(hWnd, LINE_DELIMITER))
                     {
                         StampNewline();
                         _needResidueFlush = false;

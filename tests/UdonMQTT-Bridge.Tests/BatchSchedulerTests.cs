@@ -12,7 +12,7 @@ namespace UdonMQTT_Bridge.Tests
     public class BatchSchedulerTests
     {
         private static KeyboardManager NewManager(
-            int containerBytes = 600, int recordsPerLine = 16, int perConn = 2)
+            int containerBytes = 600, int recordsPerLine = 16, int perConn = 2, int perConnIntervalMs = 0)
         {
             var config = new Config
             {
@@ -20,12 +20,13 @@ namespace UdonMQTT_Bridge.Tests
                 ChunkSize = 128,
                 DebugMode = false,
                 MaxCharsPerSecond = 400,
-                MinNewlineIntervalMs = 800,
+                MinNewlineIntervalMs = 250,
                 MaxBurstChars = 800,
                 MaxMessageSizeBytes = 4096,
                 MaxBatchContainerBytes = containerBytes,
                 MaxRecordsPerLine = recordsPerLine,
                 MaxRecordsPerConnectionPerLine = perConn,
+                PerConnectionMinIntervalMs = perConnIntervalMs, // 0 in most tests so builds run back-to-back
             };
             return new KeyboardManager(config);
         }
@@ -156,6 +157,45 @@ namespace UdonMQTT_Bridge.Tests
             Assert.Equal(16, count1);
             km.BuildDataBatchLine(out int count2);
             Assert.Equal(4, count2);
+        }
+
+        [Fact]
+        public void PerConnectionPacing_ServedConnectionWaitsOutTheInterval()
+        {
+            var km = NewManager(perConnIntervalMs: 60_000); // effectively "never again this test"
+            EnqueueData(km, 5, "one");
+            EnqueueData(km, 5, "two");
+            EnqueueData(km, 5, "three");
+            EnqueueData(km, 6, "other");
+
+            // First line serves conn 5 (cap 2) and conn 6.
+            string line1 = km.BuildDataBatchLine(out int c1);
+            Assert.Equal(3, c1);
+            Assert.Contains("m5,3:one;", line1);
+            Assert.Contains("m5,3:two;", line1);
+            Assert.Contains("m6,5:other;", line1);
+
+            // Both connections are now on cooldown — nothing is eligible.
+            Assert.Null(km.BuildDataBatchLine(out int c2));
+            Assert.Equal(0, c2);
+        }
+
+        [Fact]
+        public void PerConnectionPacing_ExpiredCooldownServesAgain()
+        {
+            var km = NewManager(perConnIntervalMs: 30);
+            EnqueueData(km, 5, "one");
+            EnqueueData(km, 5, "two");
+            EnqueueData(km, 5, "three");
+
+            km.BuildDataBatchLine(out int c1);
+            Assert.Equal(2, c1);
+            Assert.Null(km.BuildDataBatchLine(out _)); // on cooldown
+
+            Thread.Sleep(60);
+            string line2 = km.BuildDataBatchLine(out int c2);
+            Assert.Equal(1, c2);
+            Assert.Equal("m5,5:three;", line2);
         }
 
         [Fact]

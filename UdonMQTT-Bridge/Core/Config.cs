@@ -29,6 +29,7 @@ namespace UdonMQTT
         public int MaxBatchContainerBytes { get; set; }
         public int MaxRecordsPerLine { get; set; }
         public int MaxRecordsPerConnectionPerLine { get; set; }
+        public int PerConnectionMinIntervalMs { get; set; }
         public int LogSearchTimeoutSeconds { get; set; }
 
         public int MinVrcProcessSeconds { get; set; }
@@ -61,12 +62,13 @@ namespace UdonMQTT
                 PrometheusMetricsHost = "127.0.0.1",
                 PrometheusMetricsPort = 9100,
                 MaxCharsPerSecond = 400,
-                MinNewlineIntervalMs = 800,
+                MinNewlineIntervalMs = 250,             // line-delimiter ('|') pacing — no Enter presses since TB2, purely a dispatch-rate knob
                 MaxBurstChars = 800,
                 MaxMessageSizeBytes = 4096,
                 MaxBatchContainerBytes = 600,           // 800 base64 chars = one full burst per line
                 MaxRecordsPerLine = 16,
-                MaxRecordsPerConnectionPerLine = 2,     // 2 per 800 ms slot stays under NetworkCalling relay caps
+                MaxRecordsPerConnectionPerLine = 2,
+                PerConnectionMinIntervalMs = 700,       // 2 records / 700 ms ≈ 2.86/s per connection, under NetworkCalling relay caps (TTT: 3/s)
                 LogSearchTimeoutSeconds = 30,
                 MinVrcProcessSeconds = 20,
                 DebugMode = false,
@@ -229,6 +231,12 @@ namespace UdonMQTT
             if (config.MaxRecordsPerConnectionPerLine <= 0)
             {
                 config.MaxRecordsPerConnectionPerLine = defaultConfig.MaxRecordsPerConnectionPerLine;
+                changed = true;
+            }
+
+            if (config.PerConnectionMinIntervalMs <= 0)
+            {
+                config.PerConnectionMinIntervalMs = defaultConfig.PerConnectionMinIntervalMs;
                 changed = true;
             }
 
