@@ -1,0 +1,110 @@
+name: Build & Release UdonMQTT-Bridge (.NET 8 framework-dependent)
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g., v1.2.3). Leave empty to skip release on manual run."
+        required: false
+      prerelease:
+        description: "Mark Release as prerelease?"
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        configuration: [ Release ]
+        platform:
+          - display: "win-x64"
+            rid: "win-x64"
+    env:
+      PROJECT_PATH: UdonMQTT-Bridge/UdonMQTT-Bridge.csproj
+      PUBLISH_DIR: out
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj','**/Directory.Packages.props','**/packages.lock.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore "${{ env.PROJECT_PATH }}"
+
+      - name: Publish — ${{ matrix.platform.display }} / ${{ matrix.configuration }}
+        run: >
+          dotnet publish "${{ env.PROJECT_PATH }}"
+          --configuration ${{ matrix.configuration }}
+          --runtime ${{ matrix.platform.rid }}
+          --self-contained false
+          --output "${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}"
+
+      - name: Zip published output (7-Zip max compression)
+        shell: powershell
+        run: |
+          $src     = "${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}"
+          $zipName = "UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip"
+          & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=9 -mmt=on $zipName "$src\*"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.display }}
+          path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
+          if-no-files-found: error
+
+      - name: Upload zipped asset as artifact (for release job)
+        uses: actions/upload-artifact@v3
+        with:
+          name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
+          path: UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.tag != ''
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve tag name
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download all zipped build artifacts
+        uses: actions/download-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: ${{ steps.tag.outputs.tag }}
+          prerelease: ${{ fromJSON(github.event.inputs.prerelease || 'false') }}
+          files: |
+            dist/**/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
