@@ -342,6 +342,11 @@ namespace UdonMQTT
                         case "ONLINE":
                             Online();
                             break;
+                        case "BADLINE":
+                            // World-side corruption report: [UdonMQTT] BADLINE <stage>
+                            // (d = decode, l = length gate, p = parse, r = record cap)
+                            Badline(args.Length > 1 ? args[1] : "unknown");
+                            break;
                     }
                 }
                 PrometheusMetricsNet.IncrementLogLinesProcessed();
@@ -351,6 +356,11 @@ namespace UdonMQTT
         {
             Console.WriteLine("World sent ONLINE status. We are now online.");
             PrometheusMetricsNet.SetWorldConnected(true);
+        }
+        void Badline(string stage)
+        {
+            Console.WriteLine($"[WARN] World reported a corrupt keyboard line (stage '{stage}').");
+            PrometheusMetricsNet.IncrementWorldBadline(stage);
         }
         void Reset()
         {

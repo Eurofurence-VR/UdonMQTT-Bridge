@@ -74,7 +74,20 @@ namespace UdonMQTT
 
         private static readonly Counter KeyboardStringsSentTotal = Metrics.CreateCounter(
             "udonmqtt_keyboard_strings_sent_total",
-            "Total number of keyboard strings sent to VRChat by UdonMQTT.");
+            "Total number of keyboard lines sent to VRChat by UdonMQTT (one line may carry multiple TB2 records).");
+
+        private static readonly Counter KeyboardRecordsSentTotal = Metrics.CreateCounter(
+            "udonmqtt_keyboard_records_sent_total",
+            "Total number of TB2 records sent to VRChat inside keyboard lines.");
+
+        private static readonly Counter KeyboardCharsDroppedQuotaTotal = Metrics.CreateCounter(
+            "udonmqtt_keyboard_chars_dropped_quota_total",
+            "Total number of characters lost because PostMessage hit the Win32 posted-message quota.");
+
+        private static readonly Counter WorldBadlinesTotal = Metrics.CreateCounter(
+            "udonmqtt_world_badlines_total",
+            "Total number of BADLINE reports from the world (corrupt/dropped keyboard lines), by stage.",
+            new CounterConfiguration { LabelNames = new[] { "stage" } });
 
         // Log / error tracking
         private static readonly Counter LogLinesProcessedTotal = Metrics.CreateCounter(
@@ -210,6 +223,21 @@ namespace UdonMQTT
         public static void IncrementKeyboardStringsSent()
         {
             KeyboardStringsSentTotal.Inc();
+        }
+
+        public static void IncrementKeyboardRecordsSent(int count)
+        {
+            if (count > 0) KeyboardRecordsSentTotal.Inc(count);
+        }
+
+        public static void IncrementKeyboardCharsDroppedQuota()
+        {
+            KeyboardCharsDroppedQuotaTotal.Inc();
+        }
+
+        public static void IncrementWorldBadline(string stage)
+        {
+            WorldBadlinesTotal.WithLabels(string.IsNullOrEmpty(stage) ? "unknown" : stage).Inc();
         }
 
         public static void IncrementLogLinesProcessed()

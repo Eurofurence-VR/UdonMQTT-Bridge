@@ -26,6 +26,9 @@ namespace UdonMQTT
         public int MinNewlineIntervalMs { get; set; }
         public int MaxBurstChars { get; set; }
         public int MaxMessageSizeBytes { get; set; }
+        public int MaxBatchContainerBytes { get; set; }
+        public int MaxRecordsPerLine { get; set; }
+        public int MaxRecordsPerConnectionPerLine { get; set; }
         public int LogSearchTimeoutSeconds { get; set; }
 
         public int MinVrcProcessSeconds { get; set; }
@@ -61,6 +64,9 @@ namespace UdonMQTT
                 MinNewlineIntervalMs = 800,
                 MaxBurstChars = 800,
                 MaxMessageSizeBytes = 4096,
+                MaxBatchContainerBytes = 600,           // 800 base64 chars = one full burst per line
+                MaxRecordsPerLine = 16,
+                MaxRecordsPerConnectionPerLine = 2,     // 2 per 800 ms slot stays under NetworkCalling relay caps
                 LogSearchTimeoutSeconds = 30,
                 MinVrcProcessSeconds = 20,
                 DebugMode = false,
@@ -208,6 +214,29 @@ namespace UdonMQTT
                 changed = true;
             }
 
+            if (config.MaxBatchContainerBytes <= 0)
+            {
+                config.MaxBatchContainerBytes = defaultConfig.MaxBatchContainerBytes;
+                changed = true;
+            }
+
+            if (config.MaxRecordsPerLine <= 0)
+            {
+                config.MaxRecordsPerLine = defaultConfig.MaxRecordsPerLine;
+                changed = true;
+            }
+
+            if (config.MaxRecordsPerConnectionPerLine <= 0)
+            {
+                config.MaxRecordsPerConnectionPerLine = defaultConfig.MaxRecordsPerConnectionPerLine;
+                changed = true;
+            }
+
+            if (ApplyLimits(config))
+            {
+                changed = true;
+            }
+
             if (config.LogSearchTimeoutSeconds <= 0)
             {
                 config.LogSearchTimeoutSeconds = defaultConfig.LogSearchTimeoutSeconds;
@@ -246,6 +275,79 @@ namespace UdonMQTT
             string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(configFilePath, json);
             return config;
+        }
+
+        /// <summary>
+        /// Hard limits the wire protocol depends on. Runs as part of LoadOrCreateConfig
+        /// AND must be re-applied after any other source mutates the config (CLI
+        /// overrides, UI edits) — a value past these limits does not degrade throughput,
+        /// it makes the world silently drop lines. Returns true if anything was clamped.
+        ///
+        /// Derivations (world constants: MAX_B64_LINE 10920, MAX_RECORDS_PER_LINE 64,
+        /// MAX_PAYLOAD_UNITS 4096):
+        ///  - MaxMessageSizeBytes ≤ 4096: the world rejects plen > 4096, and a bigger
+        ///    solo record would also blow the line gate.
+        ///  - MaxBatchContainerBytes ≤ 4106: keeps every saturated line under the
+        ///    world's line gate with margin (the largest legal framed record is 4107 B,
+        ///    which ships via the unconditional-first oversized-solo path, so the batch
+        ///    budget itself never needs to exceed this).
+        ///  - Records per line ≤ 64 = world armor.
+        ///  - MaxCharsPerSecond ≥ 1 and MaxBurstChars ≥ ChunkSize: WaitForChars can
+        ///    never be satisfied otherwise and the keyboard thread spins forever.
+        /// </summary>
+        public static bool ApplyLimits(Config config)
+        {
+            bool changed = false;
+
+            if (config.MaxMessageSizeBytes > 4096)
+            {
+                config.MaxMessageSizeBytes = 4096;
+                changed = true;
+            }
+
+            if (config.MaxBatchContainerBytes > 4106)
+            {
+                config.MaxBatchContainerBytes = 4106;
+                changed = true;
+            }
+
+            if (config.MaxRecordsPerLine > 64)
+            {
+                config.MaxRecordsPerLine = 64;
+                changed = true;
+            }
+
+            if (config.MaxRecordsPerLine < 1)
+            {
+                config.MaxRecordsPerLine = 1;
+                changed = true;
+            }
+
+            if (config.MaxRecordsPerConnectionPerLine < 1)
+            {
+                config.MaxRecordsPerConnectionPerLine = 1;
+                changed = true;
+            }
+
+            if (config.MaxRecordsPerConnectionPerLine > config.MaxRecordsPerLine)
+            {
+                config.MaxRecordsPerConnectionPerLine = config.MaxRecordsPerLine;
+                changed = true;
+            }
+
+            if (config.MaxCharsPerSecond < 1)
+            {
+                config.MaxCharsPerSecond = 1;
+                changed = true;
+            }
+
+            if (config.MaxBurstChars < config.ChunkSize)
+            {
+                config.MaxBurstChars = config.ChunkSize;
+                changed = true;
+            }
+
+            return changed;
         }
     }
 }

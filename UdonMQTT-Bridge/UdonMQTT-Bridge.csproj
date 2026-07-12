@@ -31,5 +31,9 @@
     <Resource Include="Assets\mqtt_icon.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="UdonMQTT-Bridge.Tests" />
+  </ItemGroup>
+
 
 </Project>
