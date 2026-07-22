@@ -665,8 +665,11 @@
     <div class="titlebar"><span class="t-icon">🗎</span><span class="t-text">trace.log - Notepad</span>
       <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
     <div class="client">
-      <p class="intro">One message, end to end - a VR&nbsp;Phone state update
-         (<code>s4,Alice,</code> - in-call, caller Alice) on connection&nbsp;90:</p>
+      <p class="intro">Real messages, end to end. Connection IDs as wired in the
+         Cyrus Construct scene: <code>3</code> = VR&nbsp;Phone, <code>86</code> =
+         TicTacToe display, <code>90</code> = SmartHome panel.</p>
+      <p class="intro"><strong>1. VR Phone state update</strong>
+         (<code>s4,Alice,</code> - in-call, caller Alice):</p>
       <div class="paper trace-rows">
         <div class="trace-row">
           <span class="trace-label">MQTT payload</span>
@@ -674,19 +677,73 @@
         </div>
         <div class="trace-row">
           <span class="trace-label">TB2 record</span>
-          <span class="trace-val"><b>m90,9:</b>s4,Alice,<b>;</b></span>
+          <span class="trace-val"><b>m3,9:</b>s4,Alice,<b>;</b></span>
         </div>
         <div class="trace-row">
           <span class="trace-label">Base64 container</span>
-          <span class="trace-val">bTkwLDk6czQsQWxpY2UsOw==</span>
+          <span class="trace-val">bTMsOTpzNCxBbGljZSw7</span>
         </div>
         <div class="trace-row">
           <span class="trace-label">Posted as</span>
-          <span class="trace-val">25 &times; WM_CHAR&nbsp;&nbsp;(24 chars + <b>|</b>)</span>
+          <span class="trace-val">21 &times; WM_CHAR&nbsp;&nbsp;(20 chars + <b>|</b>)</span>
         </div>
         <div class="trace-row">
           <span class="trace-label">World sees</span>
           <span class="trace-val">inputString fragments &rarr; accumulator &rarr; <b>|</b> &rarr; decode &rarr; _u_MQTTDataReceived("s4,Alice,")</span>
+        </div>
+      </div>
+      <p class="intro" style="margin-top: 14px;"><strong>2. TicTacToe move</strong>
+         on <code>udonmqtt/tictactoe/display1/state</code> - player "Maus" takes the
+         center. The whole game fits one packed int: bits 0-17 board (2 bits per cell),
+         18-19 next player, 20-21 status, 22-23 this display's player number:</p>
+      <div class="paper trace-rows">
+        <div class="trace-row">
+          <span class="trace-label">MQTT payload</span>
+          <span class="trace-val">s4718850,Maus</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Packed 4718850</span>
+          <span class="trace-val">cell 0 = O, cell 4 = X, player 2 to move, game active, display is player 1</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">TB2 record</span>
+          <span class="trace-val"><b>m86,13:</b>s4718850,Maus<b>;</b></span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Base64 container</span>
+          <span class="trace-val">bTg2LDEzOnM0NzE4ODUwLE1hdXM7</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Posted as</span>
+          <span class="trace-val">29 &times; WM_CHAR&nbsp;&nbsp;(28 chars + <b>|</b>)</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">World sees</span>
+          <span class="trace-val">decode &rarr; _u_MQTTDataReceived("s4718850,Maus") &rarr; UnpackBoard &rarr; NetworkCalling relay to all players</span>
+        </div>
+      </div>
+      <p class="intro" style="margin-top: 14px;"><strong>3. More wire samples</strong> -
+         the other record types, and what batching looks like:</p>
+      <div class="paper trace-rows">
+        <div class="trace-row">
+          <span class="trace-label">TTT heartbeat reply</span>
+          <span class="trace-val"><b>m86,1:</b>h<b>;</b></span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">TTT reset denied (12 s cooldown)</span>
+          <span class="trace-val"><b>m86,3:</b>d12<b>;</b></span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Subscribe ack for TTT</span>
+          <span class="trace-val"><b>s</b>86<b>;</b></span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Connection key (helper line, pong)</span>
+          <span class="trace-val"><b>k4:</b>aB3x<b>;</b></span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Batched line: TTT heartbeat + phone state in ONE keyboard line</span>
+          <span class="trace-val">m86,1:h;m3,9:s4,Alice,;  &rarr;  bTg2LDE6aDttMyw5OnM0LEFsaWNlLDs=  &rarr;  33 &times; WM_CHAR</span>
         </div>
       </div>
     </div>
