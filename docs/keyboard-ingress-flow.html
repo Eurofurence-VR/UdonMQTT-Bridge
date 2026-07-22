@@ -671,6 +671,67 @@
     </div>
   </div>
 
+  <!-- ── Session lifecycle window ──────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">🔑</span><span class="t-text">Session lifecycle - joining a world</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <p class="intro">Connection handling uses both lanes: every command the world sends
+         is a log line (egress), every reply comes back typed (ingress). Only the
+         whitelisted player's client runs the manager; for everyone else the GameObject
+         is disabled entirely. The handshake on world join:</p>
+      <div class="wire">world   &rarr;  [UdonMQTT] RESET                  <b>Start()</b> on join (and OnDestroy on leave)
+bridge      clears every queue, bumps the session generation, types a residue <b>|</b>
+world   &rarr;  [UdonMQTT] PING                   every 10 s from Update()
+bridge  &rarr;  <b>k4:aB3x;</b>                          current connection key, typed on the priority helper line
+world   &rarr;  [UdonMQTT] ONLINE                 key latched, session is up
+bridge      marks world connected; world publishes a status JSON to its manager topic</div>
+      <p class="fine" style="margin-top: 8px;">No key within 15 s of a PING = pong timeout:
+         the world goes offline, sets <code>connectionLost</code>, and every behaviour
+         resubscribes (RESUB) once the next key arrives. Independently of Udon, the bridge
+         also watches VRChat's own <code>[Behaviour] Joining wrld_</code> log lines and
+         publishes a retained world-join event (world and instance ID) to the broker.</p>
+      <div class="aux-grid" style="margin-top: 12px;">
+        <div class="group">
+          <span class="glabel">Subscribing <span class="tag">- ingress setup</span></span>
+          <p>A behaviour calls <code>_u_MQTTSubscribe(connectionID, topic)</code> on the
+             manager. The world logs the command, the bridge subscribes at the broker and
+             types the ack back:</p>
+          <div class="wire">[UdonMQTT] aB3x SUB 86 dWRvbm1xdHQvdGljdGFjdG9lL2Rpc3BsYXkxL3N0YXRl
+ack typed back: <b>s86;</b></div>
+          <p class="fine">From then on every broker message on that topic arrives as an
+             <code>m86,&hellip;</code> record. <code>UNSUB 86</code> acks as
+             <code>u86;</code>, a post-reconnect <code>RESUB</code> acks as
+             <code>r86;</code>.</p>
+        </div>
+        <div class="group">
+          <span class="glabel">Publishing <span class="tag">- pure egress</span></span>
+          <p>A behaviour calls <code>_u_MQTTPublish(topic, payload, retain)</code>. The
+             world logs it, the bridge publishes at the broker. No connection ID, no
+             keyboard involvement, no ack:</p>
+          <div class="wire">[UdonMQTT] aB3x PUB dGVzdC90b3BpYw== dGVzdC9kYXRh
+(<b>PUBR</b> = retained publish)</div>
+          <p class="fine">Topic and payload are base64 in the log line, so any UTF-8
+             content survives the trip through VRChat's logger.</p>
+        </div>
+      </div>
+      <div class="msgbox">
+        <span class="dialog-icon">🔑</span>
+        <p>Every SUB / UNSUB / RESUB / PUB line must carry the current connection key
+           (or the previous one within its grace period). The bridge rotates the key every
+           minute and only ever delivers it through the keyboard channel - so a replayed
+           log line from an old session, or another instance reading the same topics,
+           carries a stale key and is ignored.</p>
+      </div>
+      <div class="statusbar">
+        <div class="cell grow">authorized (whitelisted) player only</div>
+        <div class="cell">PING every 10 s</div>
+        <div class="cell">pong timeout: 15 s</div>
+        <div class="cell">key rotation: 1 min + grace</div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Failure & recovery window ─────────── -->
   <div class="window">
     <div class="titlebar"><span class="t-icon">✚</span><span class="t-text">Failure &amp; recovery</span>
