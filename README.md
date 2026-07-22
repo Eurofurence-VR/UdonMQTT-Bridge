@@ -1,6 +1,6 @@
 # UdonMQTT-Bridge
 
-UdonMQTT is a bidirectional MQTT bridge for VRChat worlds, enabling real-time communication between in-world UdonSharp behaviours and external MQTT brokers. This is the desktop release — the same bridge engine with a WPF interface instead of a console window.
+UdonMQTT is a bidirectional MQTT bridge for VRChat worlds, enabling real-time communication between in-world UdonSharp behaviours and external MQTT brokers. This is the desktop release - the same bridge engine with a WPF interface instead of a console window.
 
 ---
 
@@ -8,7 +8,7 @@ UdonMQTT is a bidirectional MQTT bridge for VRChat worlds, enabling real-time co
 
 Because VRChat's Udon runtime is heavily sandboxed (no sockets, no HTTP), UdonMQTT uses two OS-level channels to move data in and out of the game:
 
-- **Ingress** (External → VRChat): characters sent to the VRChat window as standard Win32 messages via `PostMessage(WM_CHAR)` — see [docs/keyboard-ingress.md](docs/keyboard-ingress.md) for the full character-delivery semantics (Unity `Input.inputString` frame lifetime, buffering, limits, focus behavior), or [docs/keyboard-ingress-flow.html](docs/keyboard-ingress-flow.html) for a visual end-to-end flow diagram of the whole pipeline
+- **Ingress** (External → VRChat): characters sent to the VRChat window as standard Win32 messages via `PostMessage(WM_CHAR)` - see [docs/keyboard-ingress.md](docs/keyboard-ingress.md) for the full character-delivery semantics (Unity `Input.inputString` frame lifetime, buffering, limits, focus behavior), or [docs/keyboard-ingress-flow.html](docs/keyboard-ingress-flow.html) for a visual end-to-end flow diagram of the whole pipeline
 - **Egress** (VRChat → External): VRChat log file tailing (`Debug.Log` as a write-only serial port)
 
 UdonMQTT-Bridge adds:
@@ -98,7 +98,7 @@ Key metrics: `udonmqtt_mqtt_messages_published_total`, `udonmqtt_mqtt_messages_r
 
 ## World Join Tracking
 
-The log parser detects VRChat's `[Behaviour] Joining wrld_` log lines and publishes structured world join events to `JoinWorldTopic` as retained MQTT messages — including world ID, instance ID, group info, region, and age gate status. No Udon involvement required.
+The log parser detects VRChat's `[Behaviour] Joining wrld_` log lines and publishes structured world join events to `JoinWorldTopic` as retained MQTT messages - including world ID, instance ID, group info, region, and age gate status. No Udon involvement required.
 
 ---
 
@@ -118,7 +118,7 @@ Defaults written on first run:
 | `BaseTopic` | `udonmqtt` | Topic prefix restriction |
 | `JoinWorldTopic` | `udonmqtt/bridge/joinworld` | Topic for world join events |
 | `MaxCharsPerSecond` | `400` | Token bucket rate limit |
-| `MinNewlineIntervalMs` | `250` | Minimum gap between typed lines (the `\|` line delimiter — no Enter presses since TB2) |
+| `MinNewlineIntervalMs` | `250` | Minimum gap between typed lines (the `\|` line delimiter - no Enter presses since TB2) |
 | `PerConnectionMinIntervalMs` | `700` | Minimum gap between lines serving the same connection (keeps consumer NetworkCalling relays under their caps) |
 | `MaxBurstChars` | `800` | Token bucket burst size |
 | `ChunkSize` | `128` | Characters per keyboard chunk |
@@ -130,7 +130,7 @@ Defaults written on first run:
 | `MinVrcProcessSeconds` | `20` | Minimum seconds VRChat must have been running before its log is picked up |
 | `PrometheusMetricsHost` | `127.0.0.1` | Metrics bind address |
 | `PrometheusMetricsPort` | `9100` | Metrics port |
-| `MaxMessageSizeBytes` | `4096` | Maximum inbound message size (clamped to ≤ 4096 — the world parser's payload gate) |
+| `MaxMessageSizeBytes` | `4096` | Maximum inbound message size (clamped to ≤ 4096 - the world parser's payload gate) |
 | `MaxBatchContainerBytes` | `600` | TB2 batch budget per keyboard line, in framed-record UTF-8 bytes (clamped to ≤ 4106) |
 | `MaxRecordsPerLine` | `16` | Maximum TB2 records per keyboard line (clamped to ≤ 64, the world's armor) |
 | `MaxRecordsPerConnectionPerLine` | `2` | Per-connection record cap per line (keeps consumer NetworkCalling relays under their rate caps) |
@@ -178,30 +178,30 @@ UdonMQTT-Bridge/
 
 VRChat's Community Guidelines prohibit reverse engineering and modifying VRChat applications, including code injection, sideloading, exploiting, and circumventing anti-tamper software. The TOS (Section 13) further prohibits decompiling, reverse engineering, or making modifications to any portion of the Platform.
 
-UdonMQTT-Bridge adheres to all of these rules. It follows the same approach used by other well-established, community-accepted VRChat companion tools — such as [ToNSaveManager](https://github.com/ChrisFeline/ToNSaveManager), [VRCX](https://wiki.vrchat.com/wiki/Community:VRCX), [VRCLogParser](https://github.com/Dragon092/VRCLogParser), and others — which read VRChat's output log files as their primary data source.
+UdonMQTT-Bridge adheres to all of these rules. It follows the same approach used by other well-established, community-accepted VRChat companion tools - such as [ToNSaveManager](https://github.com/ChrisFeline/ToNSaveManager), [VRCX](https://wiki.vrchat.com/wiki/Community:VRCX), [VRCLogParser](https://github.com/Dragon092/VRCLogParser), and others - which read VRChat's output log files as their primary data source.
 
-### What UdonMQTT Does — And Does Not Do
+### What UdonMQTT Does - And Does Not Do
 
 **No client modification.** UdonMQTT is a standalone external .NET application that runs alongside VRChat as a separate process. It does not modify, patch, inject into, or interact with VRChat's process memory. It does not use DLL injection, function hooking, or any technique that alters VRChat's executable or runtime behaviour.
 
 **Log file reading (egress).** Like ToNSaveManager, VRCX, and other companion tools, UdonMQTT reads VRChat's `output_log_*.txt` files from `%AppData%Low\VRChat\VRChat\`. These are plain text files that Unity writes as part of its standard logging pipeline. UdonMQTT opens them read-only with `FileShare.ReadWrite`, never locking or interfering with VRChat's ability to write to them. `Debug.Log()` is a standard Unity method that VRChat's own [Udon debugging documentation](https://creators.vrchat.com/worlds/udon/debugging-udon-projects/) encourages world creators to use.
 
-**Keyboard input (ingress).** UdonMQTT uses `PostMessage(WM_CHAR)`, a standard Windows API, to send characters to VRChat's window — functionally identical to a user typing on a touch screen keyboard. `WM_CHAR` is the exact message a hardware keystroke produces after `TranslateMessage`, the same translated-character path used by touch keyboards, IMEs, and accessibility tools, and every instruction that processes it is VRChat's own unmodified code. The only handle involved is an `HWND` (a public window identifier, verified by PID against `VRChat.exe`) — never a process handle: the kernel copies the message into a queue *it* owns, and VRChat's own message loop dequeues it voluntarily. The bridge never posts `WM_KEYDOWN`/`WM_KEYUP` and never calls `SendInput`, so no key state is ever synthesized — `Input.GetKey` never fires and avatar movement, jumping, or other keybinds cannot trigger. On the receiving side, `Input.inputString` is explicitly listed as an available API in [VRChat's official Udon Input Events documentation](https://creators.vrchat.com/worlds/udon/input-events/). The delivery mechanics — including a point-by-point comparison with what code injection would actually entail — are documented in [docs/keyboard-ingress.md](docs/keyboard-ingress.md#sending-not-injection).
+**Keyboard input (ingress).** UdonMQTT uses `PostMessage(WM_CHAR)`, a standard Windows API, to send characters to VRChat's window - functionally identical to a user typing on a touch screen keyboard. `WM_CHAR` is the exact message a hardware keystroke produces after `TranslateMessage`, the same translated-character path used by touch keyboards, IMEs, and accessibility tools, and every instruction that processes it is VRChat's own unmodified code. The only handle involved is an `HWND` (a public window identifier, verified by PID against `VRChat.exe`) - never a process handle: the kernel copies the message into a queue *it* owns, and VRChat's own message loop dequeues it voluntarily. The bridge never posts `WM_KEYDOWN`/`WM_KEYUP` and never calls `SendInput`, so no key state is ever synthesized - `Input.GetKey` never fires and avatar movement, jumping, or other keybinds cannot trigger. On the receiving side, `Input.inputString` is explicitly listed as an available API in [VRChat's official Udon Input Events documentation](https://creators.vrchat.com/worlds/udon/input-events/). The delivery mechanics - including a point-by-point comparison with what code injection would actually entail - are documented in [docs/keyboard-ingress.md](docs/keyboard-ingress.md#sending-not-injection).
 
-**No network interception.** UdonMQTT does not inspect, intercept, modify, or decrypt any VRChat network traffic. Its MQTT communication is entirely separate — connecting to a user-configured broker with no relationship to VRChat's infrastructure.
+**No network interception.** UdonMQTT does not inspect, intercept, modify, or decrypt any VRChat network traffic. Its MQTT communication is entirely separate - connecting to a user-configured broker with no relationship to VRChat's infrastructure.
 
 | Concern | UdonMQTT's Approach |
 |---|---|
-| Client modification | No — standalone external process, VRChat binary untouched |
-| Code injection | No — no DLL injection, hooking, or memory access |
-| Reverse engineering | No — no decompilation or inspection of VRChat code |
-| Anti-cheat circumvention | No — does not interact with EAC or any anti-tamper system |
+| Client modification | No - standalone external process, VRChat binary untouched |
+| Code injection | No - no DLL injection, hooking, or memory access |
+| Reverse engineering | No - no decompilation or inspection of VRChat code |
+| Anti-cheat circumvention | No - does not interact with EAC or any anti-tamper system |
 | Log file reading | Read-only, same approach as ToNSaveManager / VRCX / other community tools |
-| Input method | `Input.inputString` — [officially documented Udon API](https://creators.vrchat.com/worlds/udon/input-events/) |
-| Output method | `Debug.Log()` — [officially documented for Udon debugging](https://creators.vrchat.com/worlds/udon/debugging-udon-projects/) |
-| Network interception | No — MQTT traffic is entirely separate from VRChat's servers |
+| Input method | `Input.inputString` - [officially documented Udon API](https://creators.vrchat.com/worlds/udon/input-events/) |
+| Output method | `Debug.Log()` - [officially documented for Udon debugging](https://creators.vrchat.com/worlds/udon/debugging-udon-projects/) |
+| Network interception | No - MQTT traffic is entirely separate from VRChat's servers |
 
-> **⚠️ Important — Do not use UdonMQTT to collect user data against users' will.** UdonMQTT is a transport layer. World creators building on top of it are responsible for what data they publish via MQTT. VRChat's SDK License prohibits content from sending data collected from users to external servers without authorization, and Section 8.10 of the TOS prohibits worlds from collecting information that provides the real identity of users. Do not use Udon APIs (such as `VRCPlayerApi`) to harvest other players' display names, positions, or other personal information and publish it to MQTT without those players' informed consent.
+> **⚠️ Important - Do not use UdonMQTT to collect user data against users' will.** UdonMQTT is a transport layer. World creators building on top of it are responsible for what data they publish via MQTT. VRChat's SDK License prohibits content from sending data collected from users to external servers without authorization, and Section 8.10 of the TOS prohibits worlds from collecting information that provides the real identity of users. Do not use Udon APIs (such as `VRCPlayerApi`) to harvest other players' display names, positions, or other personal information and publish it to MQTT without those players' informed consent.
 
 > **Note:** This section reflects our understanding of VRChat's Terms of Service and Community Guidelines as of March 2026. TOS interpretation is ultimately at VRChat's discretion.
 
