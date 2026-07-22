@@ -124,21 +124,31 @@
   .statusbar .cell.grow { flex: 1; }
 
   /* ── Group boxes (steps) ───────────────── */
-  fieldset.group {
+  .group {
+    position: relative;
     border: 1px solid var(--lo2);
     box-shadow: 1px 1px 0 var(--hi), inset 1px 1px 0 var(--hi);
-    margin: 0 0 14px;
-    padding: 8px 12px 10px;
+    margin: 9px 0 14px;
+    padding: 14px 12px 10px;
   }
-  fieldset.group:last-child { margin-bottom: 4px; }
-  fieldset.group legend {
+  .group:last-child { margin-bottom: 4px; }
+  .glabel {
+    position: absolute;
+    top: -9px;
+    left: 8px;
+    max-width: calc(100% - 28px);
+    background: var(--face);
+    padding: 0 6px;
     font-weight: 700;
     font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
     font-size: 12.5px;
+    line-height: 17px;
     color: var(--navy);
-    padding: 0 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  fieldset.group legend .tag {
+  .glabel .tag {
     font-family: Tahoma, sans-serif;
     font-weight: 400;
     font-size: 10.5px;
@@ -221,9 +231,9 @@
     margin-top: 10px;
   }
   @media (max-width: 620px) { .contrast { grid-template-columns: 1fr; } }
-  .contrast fieldset.group { margin: 0; }
-  .contrast legend { font-family: Tahoma, sans-serif !important; font-size: 11px !important; text-transform: uppercase; letter-spacing: 0.06em; }
-  .contrast .no legend { color: var(--bad); }
+  .contrast .group { margin: 9px 0 0; }
+  .contrast .glabel { font-family: Tahoma, sans-serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .contrast .no .glabel { color: var(--bad); }
   .contrast ul { margin: 0; padding-left: 4px; list-style: none; font-size: 12.5px; }
   .contrast li { padding-left: 18px; position: relative; }
   .contrast li + li { margin-top: 6px; }
@@ -236,7 +246,7 @@
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
     gap: 12px;
   }
-  .aux-grid fieldset.group { margin: 0; }
+  .aux-grid .group { margin: 9px 0 0; }
 
   .msgbox {
     display: flex;
@@ -365,8 +375,8 @@
     <div class="titlebar"><span class="t-icon">▣</span><span class="t-text">UdonMQTT-Bridge.exe</span>
       <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
     <div class="client">
-      <fieldset class="group">
-        <legend>SendMQTTData(id, bytes) <span class="tag">— MQTT client thread</span></legend>
+      <div class="group">
+        <span class="glabel">SendMQTTData(id, bytes) <span class="tag">— MQTT client thread</span></span>
         <p>A subscribed broker message arrives. The payload is UTF-8 round-tripped,
            size-gated (<code>MaxMessageSizeBytes</code>), framed as a TB2 record, and enqueued
            into that connection's queue — 256 <code>ConcurrentQueue</code>s, with #255 reserved
@@ -378,24 +388,24 @@
            length-framed fields, so several records can be batched into one keyboard line
            and parsed in Udon without any JSON handling on the hot path.</p>
         <div class="wire"><b>m</b>&lt;id&gt;<b>,</b>&lt;len&gt;<b>:</b>&lt;payload&gt;<b>;</b>     one framed record per message</div>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>KeyboardManager.Run <span class="tag">— keyboard thread</span></legend>
+      <div class="group">
+        <span class="glabel">KeyboardManager.Run <span class="tag">— keyboard thread</span></span>
         <p>Finds the target with <code>FindWindow("VRChat")</code> and verifies the window's PID
            actually belongs to <code>VRChat.exe</code>. Then assembles one <em>line</em> per cycle:
            helper records get a dedicated priority line; otherwise a data line round-robins
            queues 0–254 under a byte budget, first record unconditional (anti-starvation),
            with a per-connection cooldown (≈2 records / 700&nbsp;ms).</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>Base64 + throttle <span class="tag">— keyboard thread</span></legend>
+      <div class="group">
+        <span class="glabel">Base64 + throttle <span class="tag">— keyboard thread</span></span>
         <p>The whole container is encoded with <code>Convert.ToBase64String</code> — pure ASCII,
            no character that could ever mean anything to VRChat UI. Sending is paced by a
            token bucket (default 400&nbsp;chars/s, 800 burst), a minimum line interval, and
            small sleeps between chunks so the Win32 queue never builds a deep backlog.</p>
-      </fieldset>
+      </div>
       <div class="statusbar">
         <div class="cell grow">3 threads: MQTT · keyboard · log tail</div>
         <div class="cell">token bucket: 400 chars/s</div>
@@ -421,8 +431,8 @@
     <div class="titlebar"><span class="t-icon">🗔</span><span class="t-text">win32k — System</span>
       <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
     <div class="client">
-      <fieldset class="group">
-        <legend>PostMessage(hWnd, WM_CHAR, ch, 0) <span class="tag">— 0x0102</span></legend>
+      <div class="group">
+        <span class="glabel">PostMessage(hWnd, WM_CHAR, ch, 0) <span class="tag">— 0x0102</span></span>
         <p>One call per character. <code>PostMessage</code> is asynchronous and queue-targeted:
            the character lands in the window thread's queue regardless of focus —
            this is why the keyboard channel works while VRChat is unfocused.</p>
@@ -430,10 +440,10 @@
            identifier any process can look up, not a process handle. The kernel's window
            manager (<code>win32k</code>) copies the two parameter words into a queue
            <em>it</em> owns; at no point does the bridge reach into VRChat's address space.</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>Posted-message queue <span class="tag">— kernel-managed</span></legend>
+      <div class="group">
+        <span class="glabel">Posted-message queue <span class="tag">— kernel-managed</span></span>
         <p>Messages persist here until the player pumps them — nothing is lost between
            frames, so a slow frame just means a longer <code>inputString</code> next frame.
            Delivery is <em>pull</em>-based: VRChat's own message loop
@@ -443,41 +453,41 @@
            <code>PostMessage</code> fails with <code>ERROR_NOT_ENOUGH_QUOTA</code> and the character is
            gone — the bridge checks the return value, aborts the line, and re-frames
            with a residue&nbsp;<code>|</code>. The token bucket keeps the backlog far below this.</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>Sending, not injection <span class="tag">— boundary semantics</span></legend>
+      <div class="group">
+        <span class="glabel">Sending, not injection <span class="tag">— boundary semantics</span></span>
         <p><code>WM_CHAR</code> is the exact message a hardware keystroke produces after
            <code>TranslateMessage</code> — the same translated-character path used by touch
            keyboards, IMEs, and accessibility tools. Every instruction that processes it is
            VRChat's own, unmodified code. "Injection" means putting foreign code or data
            <em>inside</em> the target process; nothing here crosses that line:</p>
         <div class="contrast">
-          <fieldset class="group no">
-            <legend>Injection would mean</legend>
+          <div class="group no">
+            <span class="glabel">Injection would mean</span>
             <ul>
               <li><code>OpenProcess</code> — a handle into VRChat's process</li>
               <li><code>WriteProcessMemory</code> / <code>CreateRemoteThread</code> — foreign code or data in its address space</li>
               <li><code>SetWindowsHookEx</code> with a DLL, IAT or inline patches — VRChat executing supplied code</li>
               <li>Altered runtime behaviour — anti-tamper (EAC) territory</li>
             </ul>
-          </fieldset>
-          <fieldset class="group yes">
-            <legend>This channel does</legend>
+          </div>
+          <div class="group yes">
+            <span class="glabel">This channel does</span>
             <ul>
               <li>Holds an <code>HWND</code> only — never a process handle</li>
               <li>Parameters copied by the kernel into its own queue — zero access to VRChat memory</li>
               <li>VRChat dequeues voluntarily via its own message loop — pull, not push</li>
               <li>Functionally identical to typing on an on-screen keyboard</li>
             </ul>
-          </fieldset>
+          </div>
         </div>
         <p class="fine" style="margin-top: 9px;">Also deliberately absent: no <code>WM_KEYDOWN</code>/<code>WM_KEYUP</code>,
            no <code>SendInput</code>, no synthesized key state. <code>Input.GetKey</code> never
            sees anything, so no movement, jump, or other keybinds can trigger — only
            translated character input that feeds <code>Input.inputString</code>, an API
            VRChat's official Udon documentation lists as available to worlds.</p>
-      </fieldset>
+      </div>
       <div class="statusbar">
         <div class="cell grow">posted-message queue of the VRChat window thread</div>
         <div class="cell">quota: 10,000 msgs</div>
@@ -502,26 +512,26 @@
     <div class="titlebar"><span class="t-icon">▶</span><span class="t-text">VRChat.exe — Running</span>
       <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
     <div class="client">
-      <fieldset class="group">
-        <legend>Message pump <span class="tag">— window thread</span></legend>
+      <div class="group">
+        <span class="glabel">Message pump <span class="tag">— window thread</span></span>
         <p>The player's message loop dispatches each queued <code>WM_CHAR</code> — translated
            character input, exactly what a physical keystroke produces after
            <code>TranslateMessage</code>.</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>EarlyUpdate.UpdateInputManager <span class="tag">— player loop</span></legend>
+      <div class="group">
+        <span class="glabel">EarlyUpdate.UpdateInputManager <span class="tag">— player loop</span></span>
         <p>Once per rendered frame — before <code>FixedUpdate</code>, <code>Update</code>, and
            <code>LateUpdate</code> — the legacy Input Manager rebuilds its state. Every character
            that arrived since the previous frame is concatenated into one string.</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>Input.inputString <span class="tag">— one-frame snapshot</span></legend>
+      <div class="group">
+        <span class="glabel">Input.inputString <span class="tag">— one-frame snapshot</span></span>
         <p>ASCII-only, read-only, non-destructive: repeated reads in a frame return the
            same string and nothing can clear it. But it lives exactly one rendered frame —
            next frame's rebuild replaces it whether or not anyone read it.</p>
-      </fieldset>
+      </div>
       <div class="statusbar">
         <div class="cell grow">Unity 2022.3 · legacy Input Manager</div>
         <div class="cell">Run In Background: on</div>
@@ -546,27 +556,27 @@
     <div class="titlebar"><span class="t-icon">◆</span><span class="t-text">UdonMQTT Receiver — Udon VM (inside VRChat.exe)</span>
       <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
     <div class="client">
-      <fieldset class="group">
-        <legend>Update() reader <span class="tag">— every frame</span></legend>
+      <div class="group">
+        <span class="glabel">Update() reader <span class="tag">— every frame</span></span>
         <p>Reads <code>Input.inputString</code> and appends it to a persistent accumulator —
            a line routinely spans many frames. Stray characters outside the base64
            alphabet (a human typo, an Enter keypress) are skipped by the decoder.</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>'|' terminates the line <span class="tag">— delimiter</span></legend>
+      <div class="group">
+        <span class="glabel">'|' terminates the line <span class="tag">— delimiter</span></span>
         <p>Deliberately not Enter: Enter is the one key that could submit VRChat UI
            (the chatbox) if a text field ever had focus. <code>|</code> sits outside the base64
            alphabet, and an empty line is a no-op — which is what makes the bridge's
            residue flush after restarts and aborts always safe.</p>
-      </fieldset>
+      </div>
       <div class="flow-arrow">▼</div>
-      <fieldset class="group">
-        <legend>Decode + dispatch <span class="tag">— TB2 container</span></legend>
+      <div class="group">
+        <span class="glabel">Decode + dispatch <span class="tag">— TB2 container</span></span>
         <p>The completed line is base64-decoded into a TB2 container holding one or more
            records. Each <code>m&lt;id&gt;,…</code> record is parsed in order and dispatched to its
            connection's behaviour via <code>_u_MQTTDataReceived</code>.</p>
-      </fieldset>
+      </div>
       <div class="statusbar">
         <div class="cell grow">accumulator: '|'-terminated lines</div>
         <div class="cell">alphabet: base64 + |</div>
@@ -582,30 +592,30 @@
       <p class="intro">The keyboard channel is one-way — the world cannot type back.
          Its only outbound channel is the VRChat log file, which closes the loop:</p>
       <div class="aux-grid">
-        <fieldset class="group">
-          <legend>Debug.Log <span class="tag">— Udon world</span></legend>
+        <div class="group">
+          <span class="glabel">Debug.Log <span class="tag">— Udon world</span></span>
           <p>The world writes marked lines — <code>[UdonMQTT] PING</code>, <code>PUB</code>,
              <code>SUB</code>, <code>UNSUB</code>, <code>RESET</code>, with arguments
              base64-encoded — and VRChat flushes them to
              <code>output_log_*.txt</code>.</p>
-        </fieldset>
-        <fieldset class="group">
-          <legend>LogParser <span class="tag">— bridge, tail thread</span></legend>
+        </div>
+        <div class="group">
+          <span class="glabel">LogParser <span class="tag">— bridge, tail thread</span></span>
           <p>A <code>FileSystemWatcher</code> catches new log files; the bridge tails the
              newest one, parses <code>[UdonMQTT]</code> lines, and forwards publishes and
              subscriptions to the MQTT broker.</p>
           <p class="fine">Gotcha: the keyboard thread owns the VRChat window detection that
              <code>LogParser</code> depends on — it must run even when the keyboard ingress
              is disabled.</p>
-        </fieldset>
-        <fieldset class="group">
-          <legend>PING → pong <span class="tag">— watchdog</span></legend>
+        </div>
+        <div class="group">
+          <span class="glabel">PING → pong <span class="tag">— watchdog</span></span>
           <p>The world logs a <code>PING</code>; the bridge answers with the connection key
              as a <code>k</code> record on the priority helper line. The world's 15&nbsp;s
              pong timeout is <em>why</em> helper lines pre-empt data lines — and why the
              bridge warns at startup if throttle settings could let a worst-case line
              eat that margin.</p>
-        </fieldset>
+        </div>
       </div>
       <div class="statusbar">
         <div class="cell grow">read-only · FileShare.ReadWrite — never locks VRChat's log</div>
@@ -621,24 +631,24 @@
     <div class="client">
       <p class="intro">Three independent failure modes, one repair mechanism:</p>
       <div class="aux-grid">
-        <fieldset class="group">
-          <legend>Quota abort <span class="tag">— Win32</span></legend>
+        <div class="group">
+          <span class="glabel">Quota abort <span class="tag">— Win32</span></span>
           <p><code>PostMessage</code> returns <code>FALSE</code> with
              <code>ERROR_NOT_ENOUGH_QUOTA</code> — the character is gone and the rest of
              the line is pointless. The bridge aborts the line and counts the drop.</p>
-        </fieldset>
-        <fieldset class="group">
-          <legend>Window loss <span class="tag">— mid-line</span></legend>
+        </div>
+        <div class="group">
+          <span class="glabel">Window loss <span class="tag">— mid-line</span></span>
           <p><code>IsWindow</code> fails — VRChat closed or crashed. The acquire loop
              retries every second: <code>FindWindow("VRChat")</code> plus a PID check
              against <code>VRChat.exe</code>, so a lookalike window title is never typed into.</p>
-        </fieldset>
-        <fieldset class="group">
-          <legend>Session reset <span class="tag">— world RESET</span></legend>
+        </div>
+        <div class="group">
+          <span class="glabel">Session reset <span class="tag">— world RESET</span></span>
           <p>A world reset bumps a generation counter and empties the queues; a batch
              assembled across the reset belongs to a dead session and is discarded
              before typing.</p>
-        </fieldset>
+        </div>
       </div>
       <div class="msgbox">
         <span class="dialog-icon">ℹ</span>
