@@ -6,201 +6,214 @@
 <title>Keyboard Ingress — Character Flow</title>
 <style>
   :root {
-    --bg: #F3F5F9;
-    --panel: #FFFFFF;
-    --panel-2: #EAEEF4;
-    --ink: #1C2530;
-    --muted: #5B6879;
-    --line: #D5DCE6;
-    --accent: #B85C00;
-    --accent-ink: #8A4500;
-    --accent-soft: rgba(184, 92, 0, 0.10);
-    --spine: #C9803D;
-    --chip-bg: #EDF0F5;
-    --code-bg: #1E252F;
-    --code-ink: #DCE3EC;
-    --code-accent: #FFB454;
-    --warn: #9A3412;
+    --desktop: #008080;
+    --desktop-ink: #EAF4F4;
+    --face: #C0C0C0;
+    --face-ink: #000000;
+    --face-muted: #3A3A3A;
+    --hi: #FFFFFF;
+    --lo: #404040;
+    --lo2: #808080;
+    --title1: #000080;
+    --title2: #1084D0;
+    --title-ink: #FFFFFF;
+    --sunken-bg: #FFFFFF;
+    --sunken-ink: #000000;
+    --console-bg: #000000;
+    --console-ink: #C8C8C8;
+    --console-accent: #FFD866;
+    --navy: #000080;
+    --bad: #900000;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12161C;
-      --panel: #1A2029;
-      --panel-2: #151B23;
-      --ink: #E8ECF1;
-      --muted: #93A0B0;
-      --line: #2A3340;
-      --accent: #FFAE45;
-      --accent-ink: #FFC067;
-      --accent-soft: rgba(255, 174, 69, 0.10);
-      --spine: #B87E3E;
-      --chip-bg: #232B36;
-      --code-bg: #10151C;
-      --code-ink: #C9D2DD;
-      --code-accent: #FFB454;
-      --warn: #F0A080;
+      --desktop: #0B2B2B;
+      --desktop-ink: #B8D6D2;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #12161C;
-    --panel: #1A2029;
-    --panel-2: #151B23;
-    --ink: #E8ECF1;
-    --muted: #93A0B0;
-    --line: #2A3340;
-    --accent: #FFAE45;
-    --accent-ink: #FFC067;
-    --accent-soft: rgba(255, 174, 69, 0.10);
-    --spine: #B87E3E;
-    --chip-bg: #232B36;
-    --code-bg: #10151C;
-    --code-ink: #C9D2DD;
-    --code-accent: #FFB454;
-    --warn: #F0A080;
+    --desktop: #0B2B2B;
+    --desktop-ink: #B8D6D2;
   }
   :root[data-theme="light"] {
-    --bg: #F3F5F9;
-    --panel: #FFFFFF;
-    --panel-2: #EAEEF4;
-    --ink: #1C2530;
-    --muted: #5B6879;
-    --line: #D5DCE6;
-    --accent: #B85C00;
-    --accent-ink: #8A4500;
-    --accent-soft: rgba(184, 92, 0, 0.10);
-    --spine: #C9803D;
-    --chip-bg: #EDF0F5;
-    --code-bg: #1E252F;
-    --code-ink: #DCE3EC;
-    --code-accent: #FFB454;
-    --warn: #9A3412;
+    --desktop: #008080;
+    --desktop-ink: #EAF4F4;
   }
 
-  html { background: var(--bg); }
+  html { background: var(--desktop); }
   body {
-    font-family: "Segoe UI", "Segoe UI Variable Text", system-ui, sans-serif;
-    color: var(--ink);
-    background: var(--bg);
-    line-height: 1.55;
+    font-family: Tahoma, "Segoe UI", Verdana, sans-serif;
+    font-size: 13px;
+    color: var(--face-ink);
+    background: var(--desktop);
+    line-height: 1.5;
     margin: 0;
-    padding: 48px 20px 72px;
+    padding: 40px 16px 0;
   }
   .wrap { max-width: 860px; margin: 0 auto; }
   code, .mono {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, Menlo, monospace;
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  p code {
+    font-size: 0.95em;
+    background: rgba(255,255,255,0.55);
+    padding: 0 3px;
   }
 
-  /* ── Header ─────────────────────────────── */
-  header { margin-bottom: 40px; }
-  .eyebrow {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin: 0 0 10px;
+  /* ── Window chrome ─────────────────────── */
+  .window {
+    background: var(--face);
+    border: 1px solid var(--lo);
+    box-shadow:
+      inset 1px 1px 0 var(--hi),
+      inset -1px -1px 0 var(--lo2),
+      2px 2px 0 rgba(0,0,0,0.35);
+    padding: 3px;
+    margin-bottom: 22px;
   }
-  h1 {
-    font-size: clamp(26px, 4.5vw, 36px);
-    line-height: 1.15;
-    margin: 0 0 12px;
-    letter-spacing: -0.015em;
-    text-wrap: balance;
-  }
-  .lede {
-    color: var(--muted);
-    max-width: 62ch;
-    margin: 0;
-    font-size: 16px;
-  }
-  .lede code {
-    font-size: 0.88em;
-    background: var(--chip-bg);
-    padding: 1px 5px;
-    border-radius: 4px;
-  }
-
-  /* ── Pipeline ───────────────────────────── */
-  .pipeline { position: relative; }
-
-  .zone {
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel-2);
-    padding: 18px 18px 20px;
-  }
-  .zone-head {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 14px;
-    padding: 0 4px;
-  }
-  .zone-name {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 13px;
+  .titlebar {
+    background: linear-gradient(90deg, var(--title1), var(--title2));
+    color: var(--title-ink);
     font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-  .zone-sub { font-size: 13px; color: var(--muted); }
-
-  .steps { display: flex; flex-direction: column; }
-
-  .step {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 14px 16px;
-  }
-  .step-title {
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    padding: 3px 4px 3px 7px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 6px;
+    gap: 6px;
+    user-select: none;
   }
-  .step-title code {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--accent-ink);
-  }
-  .tag {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 10.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-    background: var(--chip-bg);
-    border-radius: 999px;
-    padding: 2px 9px;
+  .titlebar .t-icon { font-size: 11px; }
+  .titlebar .t-text {
+    flex: 1;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .step p { margin: 0; font-size: 14px; color: var(--ink); }
-  .step p + p { margin-top: 6px; }
-  .step .fine { color: var(--muted); font-size: 13px; }
-  .step p code {
-    font-size: 0.88em;
-    background: var(--chip-bg);
-    padding: 1px 5px;
-    border-radius: 4px;
+  .tb-btns { display: flex; gap: 2px; }
+  .tb-btns span {
+    width: 16px; height: 14px;
+    background: var(--face);
+    color: var(--face-ink);
+    border: 1px solid var(--lo);
+    box-shadow: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo2);
+    font-size: 9px;
+    line-height: 13px;
+    text-align: center;
+    font-family: Tahoma, sans-serif;
+  }
+  .client { padding: 12px 12px 10px; }
+  .client > p.intro { margin: 0 0 12px; }
+
+  /* status bar */
+  .statusbar {
+    display: flex;
+    gap: 3px;
+    padding: 3px 1px 1px;
+  }
+  .statusbar .cell {
+    border: 1px solid;
+    border-color: var(--lo2) var(--hi) var(--hi) var(--lo2);
+    padding: 1px 8px;
+    font-size: 11px;
+    color: var(--face-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .statusbar .cell.grow { flex: 1; }
+
+  /* ── Group boxes (steps) ───────────────── */
+  fieldset.group {
+    border: 1px solid var(--lo2);
+    box-shadow: 1px 1px 0 var(--hi), inset 1px 1px 0 var(--hi);
+    margin: 0 0 14px;
+    padding: 8px 12px 10px;
+  }
+  fieldset.group:last-child { margin-bottom: 4px; }
+  fieldset.group legend {
+    font-weight: 700;
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+    font-size: 12.5px;
+    color: var(--navy);
+    padding: 0 6px;
+  }
+  fieldset.group legend .tag {
+    font-family: Tahoma, sans-serif;
+    font-weight: 400;
+    font-size: 10.5px;
+    color: var(--face-muted);
+  }
+  .group p { margin: 0; }
+  .group p + p { margin-top: 6px; }
+  .group .fine { color: var(--face-muted); font-size: 12px; }
+
+  .flow-arrow {
+    text-align: center;
+    color: var(--lo);
+    font-size: 11px;
+    margin: -6px 0 8px;
+    user-select: none;
   }
 
+  /* ── Console strip (wire format) ───────── */
   .wire {
-    margin-top: 10px;
-    background: var(--code-bg);
-    color: var(--code-ink);
-    border-radius: 6px;
-    padding: 9px 12px;
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
+    margin-top: 9px;
+    background: var(--console-bg);
+    color: var(--console-ink);
+    border: 2px solid;
+    border-color: var(--lo2) var(--hi) var(--hi) var(--lo2);
+    padding: 7px 10px;
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
     font-size: 12.5px;
     overflow-x: auto;
     white-space: pre;
   }
-  .wire b { color: var(--code-accent); font-weight: 600; }
+  .wire b { color: var(--console-accent); font-weight: 600; }
 
-  /* injection-vs-posting contrast */
+  /* ── System dialogs (boundaries) ───────── */
+  .dialog {
+    width: min(480px, 100%);
+    margin: 0 auto 22px;
+    background: var(--face);
+    border: 1px solid var(--lo);
+    box-shadow:
+      inset 1px 1px 0 var(--hi),
+      inset -1px -1px 0 var(--lo2),
+      3px 3px 0 rgba(0,0,0,0.4);
+    padding: 3px;
+  }
+  .dialog-body {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px 12px 6px;
+  }
+  .dialog-icon { font-size: 26px; line-height: 1; }
+  .dialog-body p { margin: 0; font-size: 12.5px; }
+  .dialog-btnrow {
+    display: flex;
+    justify-content: center;
+    padding: 6px 0 10px;
+  }
+  .btn95 {
+    display: inline-block;
+    background: var(--face);
+    border: 1px solid var(--lo);
+    box-shadow: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo2);
+    padding: 3px 18px;
+    font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 12px;
+    position: relative;
+  }
+  .btn95::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border: 1px dotted var(--face-ink);
+  }
+
+  /* ── Injection contrast ────────────────── */
   .contrast {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -208,488 +221,492 @@
     margin-top: 10px;
   }
   @media (max-width: 620px) { .contrast { grid-template-columns: 1fr; } }
-  .contrast-col {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 10px 13px;
-    background: var(--panel-2);
-  }
-  .contrast-col.is-this {
-    border-color: var(--spine);
-    background: var(--accent-soft);
-  }
-  .contrast-col h3 {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    margin: 0 0 8px;
-    color: var(--muted);
-  }
-  .contrast-col.is-this h3 { color: var(--accent); }
-  .contrast-col ul {
-    margin: 0;
-    padding-left: 18px;
-    font-size: 13px;
-  }
-  .contrast-col li + li { margin-top: 6px; }
-  .contrast-col code {
-    font-size: 0.88em;
-    background: var(--chip-bg);
-    padding: 1px 4px;
-    border-radius: 4px;
-  }
+  .contrast fieldset.group { margin: 0; }
+  .contrast legend { font-family: Tahoma, sans-serif !important; font-size: 11px !important; text-transform: uppercase; letter-spacing: 0.06em; }
+  .contrast .no legend { color: var(--bad); }
+  .contrast ul { margin: 0; padding-left: 4px; list-style: none; font-size: 12.5px; }
+  .contrast li { padding-left: 18px; position: relative; }
+  .contrast li + li { margin-top: 6px; }
+  .contrast .no li::before { content: "\00d7"; position: absolute; left: 2px; color: var(--bad); font-weight: 700; }
+  .contrast .yes li::before { content: "\2713"; position: absolute; left: 2px; color: var(--navy); font-weight: 700; }
 
-  /* connectors inside a zone */
-  .down {
-    align-self: center;
-    width: 2px;
-    height: 18px;
-    background: var(--spine);
-    position: relative;
-  }
-  .down::after {
-    content: "";
-    position: absolute;
-    bottom: -1px; left: 50%;
-    transform: translateX(-50%);
-    border: 5px solid transparent;
-    border-top: 6px solid var(--spine);
-    border-bottom: none;
-  }
-
-  /* boundary crossings between zones */
-  .boundary {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 14px;
-    padding: 22px 8px;
-  }
-  .boundary::before, .boundary::after {
-    content: "";
-    border-top: 2px dashed var(--spine);
-    opacity: 0.65;
-  }
-  .boundary-chip {
-    text-align: center;
-    max-width: 46ch;
-  }
-  .boundary-name {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--accent);
-    background: var(--accent-soft);
-    border: 1px solid var(--spine);
-    border-radius: 999px;
-    padding: 4px 14px;
-    display: inline-block;
-  }
-  .boundary-note {
-    font-size: 12.5px;
-    color: var(--muted);
-    margin: 8px 0 0;
-  }
-
-  /* ── Aux sections (return path, recovery) ── */
-  .aux { margin-top: 52px; }
-  .aux h2 {
-    font-size: 15px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    color: var(--muted);
-    margin: 0 0 4px;
-  }
-  .aux .lede { font-size: 14px; margin-bottom: 16px; }
+  /* ── Aux grids (egress / recovery) ─────── */
   .aux-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
     gap: 12px;
   }
-  .converge {
-    margin-top: 12px;
-    border: 1px dashed var(--spine);
-    border-radius: 8px;
-    background: var(--accent-soft);
-    padding: 11px 16px;
-    font-size: 13.5px;
-  }
-  .converge code {
-    font-size: 0.88em;
-    background: var(--chip-bg);
-    padding: 1px 5px;
-    border-radius: 4px;
-  }
+  .aux-grid fieldset.group { margin: 0; }
 
-  /* ── Trace ribbon ───────────────────────── */
-  .trace { margin-top: 52px; }
-  .trace h2 {
-    font-size: 15px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    color: var(--muted);
-    margin: 0 0 4px;
-  }
-  .trace .lede { font-size: 14px; margin-bottom: 16px; }
-  .trace-steps {
+  .msgbox {
     display: flex;
-    flex-direction: column;
-    gap: 0;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--panel);
-    overflow: hidden;
+    gap: 12px;
+    align-items: flex-start;
+    border: 1px solid var(--lo2);
+    box-shadow: 1px 1px 0 var(--hi), inset 1px 1px 0 var(--hi);
+    background: var(--face);
+    padding: 10px 12px;
+    margin-top: 12px;
+    font-size: 12.5px;
   }
+  .msgbox .dialog-icon { font-size: 22px; }
+  .msgbox p { margin: 0; }
+
+  /* ── Notepad windows (lede / trace / readme) ─ */
+  .paper {
+    background: var(--sunken-bg);
+    color: var(--sunken-ink);
+    border: 2px solid;
+    border-color: var(--lo2) var(--hi) var(--hi) var(--lo2);
+    padding: 12px 14px;
+  }
+  .paper h1 {
+    font-size: clamp(20px, 4vw, 27px);
+    line-height: 1.2;
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .paper .lede { margin: 0; color: #333; max-width: 68ch; }
+  .paper .lede code { background: #EDEDED; }
+
+  .trace-rows { font-variant-numeric: tabular-nums; }
   .trace-row {
     display: grid;
-    grid-template-columns: 170px 1fr;
-    gap: 16px;
-    padding: 13px 18px;
+    grid-template-columns: 160px 1fr;
+    gap: 14px;
+    padding: 7px 2px;
     align-items: baseline;
   }
-  .trace-row + .trace-row { border-top: 1px solid var(--line); }
-  .trace-label { font-size: 13px; color: var(--muted); }
+  .trace-row + .trace-row { border-top: 1px dotted #B0B0B0; }
+  .trace-label { font-size: 12px; color: #555; }
   .trace-val {
-    font-family: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
-    font-size: 13px;
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    font-size: 12.5px;
     overflow-x: auto;
     white-space: pre;
-    font-variant-numeric: tabular-nums;
   }
-  .trace-val b { color: var(--accent-ink); font-weight: 600; }
+  .trace-val b { color: var(--navy); font-weight: 700; }
   @media (max-width: 560px) {
-    .trace-row { grid-template-columns: 1fr; gap: 4px; }
+    .trace-row { grid-template-columns: 1fr; gap: 3px; }
   }
 
-  footer {
-    margin-top: 44px;
-    font-size: 13px;
-    color: var(--muted);
+  .readme p { margin: 0 0 8px; font-size: 12.5px; color: #333; }
+  .readme p:last-child { margin: 0; }
+  .readme code { background: #EDEDED; }
+
+  /* ── Taskbar ───────────────────────────── */
+  .taskbar {
+    position: sticky;
+    bottom: 0;
+    margin-top: 34px;
+    background: var(--face);
+    border-top: 1px solid var(--hi);
+    box-shadow: 0 -1px 0 var(--lo2);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
   }
-  footer code { font-size: 0.9em; }
+  .taskbar .start {
+    font-weight: 700;
+    border: 1px solid var(--lo);
+    box-shadow: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo2);
+    padding: 2px 10px;
+    user-select: none;
+  }
+  .taskbar .task {
+    flex: 1;
+    max-width: 320px;
+    border: 1px solid var(--lo2);
+    border-color: var(--lo2) var(--hi) var(--hi) var(--lo2);
+    padding: 2px 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .taskbar .tray {
+    margin-left: auto;
+    border: 1px solid;
+    border-color: var(--lo2) var(--hi) var(--hi) var(--lo2);
+    padding: 2px 10px;
+    font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 11px;
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body>
 
 <div class="wrap">
-  <header>
-    <p class="eyebrow">UdonMQTT-Bridge &middot; keyboard ingress</p>
-    <h1>From MQTT to Udon, one character at a time</h1>
-    <p class="lede">
-      How a broker message travels from the bridge into a running VRChat world:
-      framed, base64-encoded, posted as <code>WM_CHAR</code> window messages, surfaced by
-      Unity's legacy Input Manager, and re-assembled inside the Udon VM. The bridge
-      <em>sends</em> standard window messages — the same mechanism a keyboard uses;
-      nothing is injected into the VRChat process.
-    </p>
-  </header>
 
-  <div class="pipeline">
-
-    <!-- ── Zone: Bridge ─────────────────────── -->
-    <section class="zone">
-      <div class="zone-head">
-        <span class="zone-name">Bridge process</span>
-        <span class="zone-sub">UdonMQTT-Bridge.exe &middot; .NET&nbsp;8 WPF &middot; own process, own threads</span>
-      </div>
-      <div class="steps">
-        <div class="step">
-          <div class="step-title"><code>SendMQTTData(id, bytes)</code><span class="tag">MQTT client thread</span></div>
-          <p>A subscribed broker message arrives. The payload is UTF-8 round-tripped,
-             size-gated (<code>MaxMessageSizeBytes</code>), framed as a TB2 record, and enqueued
-             into that connection's queue — 256 <code>ConcurrentQueue</code>s, with #255 reserved
-             for helper traffic (connection keys / pong).</p>
-          <p class="fine"><strong>TB2</strong> = <em>tag-batch, version&nbsp;2</em> — the ingress
-             wire format that replaced the original one-JSON-object-per-line scheme. Each
-             record is a single tag character (<code>m</code>&nbsp;data, <code>k</code>&nbsp;key,
-             <code>s</code>/<code>r</code>/<code>u</code>&nbsp;acks) followed by positional,
-             length-framed fields, so several records can be batched into one keyboard line
-             and parsed in Udon without any JSON handling on the hot path.</p>
-          <div class="wire"><b>m</b>&lt;id&gt;<b>,</b>&lt;len&gt;<b>:</b>&lt;payload&gt;<b>;</b>     one framed record per message</div>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>KeyboardManager.Run</code><span class="tag">keyboard thread</span></div>
-          <p>Finds the target with <code>FindWindow("VRChat")</code> and verifies the window's PID
-             actually belongs to <code>VRChat.exe</code>. Then assembles one <em>line</em> per cycle:
-             helper records get a dedicated priority line; otherwise a data line round-robins
-             queues 0–254 under a byte budget, first record unconditional (anti-starvation),
-             with a per-connection cooldown (≈2 records / 700&nbsp;ms).</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>Base64 + throttle</code><span class="tag">keyboard thread</span></div>
-          <p>The whole container is encoded with <code>Convert.ToBase64String</code> — pure ASCII,
-             no character that could ever mean anything to VRChat UI. Sending is paced by a
-             token bucket (default 400&nbsp;chars/s, 800 burst), a minimum line interval, and
-             small sleeps between chunks so the Win32 queue never builds a deep backlog.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── Boundary: process ─────────────────── -->
-    <div class="boundary">
-      <div class="boundary-chip">
-        <span class="boundary-name">process boundary &middot; user32.dll</span>
-        <p class="boundary-note">P/Invoke into User32 — each character crosses into VRChat's
-        window-thread message queue as an ordinary posted window message.</p>
+  <!-- ── Header window ─────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">⌨</span><span class="t-text">UdonMQTT-Bridge — Keyboard Ingress</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <div class="paper">
+        <h1>From MQTT to Udon, one character at a time</h1>
+        <p class="lede">
+          How a broker message travels from the bridge into a running VRChat world:
+          framed, base64-encoded, posted as <code>WM_CHAR</code> window messages, surfaced by
+          Unity's legacy Input Manager, and re-assembled inside the Udon VM. The bridge
+          <em>sends</em> standard window messages — the same mechanism a keyboard uses;
+          nothing is injected into the VRChat process. Fittingly, every stop on the route
+          below is drawn as what it really is: a window.
+        </p>
       </div>
     </div>
-
-    <!-- ── Zone: Win32 ──────────────────────── -->
-    <section class="zone">
-      <div class="zone-head">
-        <span class="zone-name">Win32</span>
-        <span class="zone-sub">User32 &middot; posted-message queue of the VRChat window thread</span>
-      </div>
-      <div class="steps">
-        <div class="step">
-          <div class="step-title"><code>PostMessage(hWnd, WM_CHAR, ch, 0)</code><span class="tag">0x0102</span></div>
-          <p>One call per character. <code>PostMessage</code> is asynchronous and queue-targeted:
-             the character lands in the window thread's queue regardless of focus —
-             this is why the keyboard channel works while VRChat is unfocused.</p>
-          <p class="fine">The only handle involved is an <code>HWND</code> — a public window
-             identifier any process can look up, not a process handle. The kernel's window
-             manager (<code>win32k</code>) copies the two parameter words into a queue
-             <em>it</em> owns; at no point does the bridge reach into VRChat's address space.</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>Posted-message queue</code><span class="tag">kernel-managed</span></div>
-          <p>Messages persist here until the player pumps them — nothing is lost between
-             frames, so a slow frame just means a longer <code>inputString</code> next frame.
-             Delivery is <em>pull</em>-based: VRChat's own message loop
-             (<code>GetMessage</code>/<code>PeekMessage</code>) dequeues each message when the
-             window thread chooses to — the sender cannot force any code to run.</p>
-          <p class="fine">Hard limit: 10,000 posted messages per queue. Beyond that
-             <code>PostMessage</code> fails with <code>ERROR_NOT_ENOUGH_QUOTA</code> and the character is
-             gone — the bridge checks the return value, aborts the line, and re-frames
-             with a residue&nbsp;<code>|</code>. The token bucket keeps the backlog far below this.</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>Sending, not injection</code><span class="tag">boundary semantics</span></div>
-          <p><code>WM_CHAR</code> is the exact message a hardware keystroke produces after
-             <code>TranslateMessage</code> — the same translated-character path used by touch
-             keyboards, IMEs, and accessibility tools. Every instruction that processes it is
-             VRChat's own, unmodified code. "Injection" means putting foreign code or data
-             <em>inside</em> the target process; nothing here crosses that line:</p>
-          <div class="contrast">
-            <div class="contrast-col">
-              <h3>Injection would mean</h3>
-              <ul>
-                <li><code>OpenProcess</code> — a handle into VRChat's process</li>
-                <li><code>WriteProcessMemory</code> / <code>CreateRemoteThread</code> — foreign code or data in its address space</li>
-                <li><code>SetWindowsHookEx</code> with a DLL, IAT or inline patches — VRChat executing supplied code</li>
-                <li>Altered runtime behaviour — anti-tamper (EAC) territory</li>
-              </ul>
-            </div>
-            <div class="contrast-col is-this">
-              <h3>This channel does</h3>
-              <ul>
-                <li>Holds an <code>HWND</code> only — never a process handle</li>
-                <li>Parameters copied by the kernel into its own queue — zero access to VRChat memory</li>
-                <li>VRChat dequeues voluntarily via its own message loop — pull, not push</li>
-                <li>Functionally identical to typing on an on-screen keyboard</li>
-              </ul>
-            </div>
-          </div>
-          <p class="fine">Also deliberately absent: no <code>WM_KEYDOWN</code>/<code>WM_KEYUP</code>,
-             no <code>SendInput</code>, no synthesized key state. <code>Input.GetKey</code> never
-             sees anything, so no movement, jump, or other keybinds can trigger — only
-             translated character input that feeds <code>Input.inputString</code>, an API
-             VRChat's official Udon documentation lists as available to worlds.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── Boundary: frame ───────────────────── -->
-    <div class="boundary">
-      <div class="boundary-chip">
-        <span class="boundary-name">frame boundary</span>
-        <p class="boundary-note">Drained once per rendered frame — from here on, everything
-        is paced by the receiver's framerate, not by wall clock.</p>
-      </div>
-    </div>
-
-    <!-- ── Zone: Unity player ───────────────── -->
-    <section class="zone">
-      <div class="zone-head">
-        <span class="zone-name">VRChat / Unity player</span>
-        <span class="zone-sub">Unity 2022.3 &middot; legacy Input Manager &middot; Run In Background keeps pumping unfocused</span>
-      </div>
-      <div class="steps">
-        <div class="step">
-          <div class="step-title"><code>Message pump</code><span class="tag">window thread</span></div>
-          <p>The player's message loop dispatches each queued <code>WM_CHAR</code> — translated
-             character input, exactly what a physical keystroke produces after
-             <code>TranslateMessage</code>.</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>EarlyUpdate.UpdateInputManager</code><span class="tag">player loop</span></div>
-          <p>Once per rendered frame — before <code>FixedUpdate</code>, <code>Update</code>, and
-             <code>LateUpdate</code> — the legacy Input Manager rebuilds its state. Every character
-             that arrived since the previous frame is concatenated into one string.</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>Input.inputString</code><span class="tag">one-frame snapshot</span></div>
-          <p>ASCII-only, read-only, non-destructive: repeated reads in a frame return the
-             same string and nothing can clear it. But it lives exactly one rendered frame —
-             next frame's rebuild replaces it whether or not anyone read it.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── Boundary: udon ────────────────────── -->
-    <div class="boundary">
-      <div class="boundary-chip">
-        <span class="boundary-name">into the Udon VM</span>
-        <p class="boundary-note">Must be read <em>every</em> rendered frame — any slower poll
-        silently drops that frame's characters. <code>Update()</code> is the only safe cadence.</p>
-      </div>
-    </div>
-
-    <!-- ── Zone: Udon world ─────────────────── -->
-    <section class="zone">
-      <div class="zone-head">
-        <span class="zone-name">Udon world</span>
-        <span class="zone-sub">UdonMQTT world package &middot; receiver behaviour</span>
-      </div>
-      <div class="steps">
-        <div class="step">
-          <div class="step-title"><code>Update() reader</code><span class="tag">every frame</span></div>
-          <p>Reads <code>Input.inputString</code> and appends it to a persistent accumulator —
-             a line routinely spans many frames. Stray characters outside the base64
-             alphabet (a human typo, an Enter keypress) are skipped by the decoder.</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>'|' terminates the line</code><span class="tag">delimiter</span></div>
-          <p>Deliberately not Enter: Enter is the one key that could submit VRChat UI
-             (the chatbox) if a text field ever had focus. <code>|</code> sits outside the base64
-             alphabet, and an empty line is a no-op — which is what makes the bridge's
-             residue flush after restarts and aborts always safe.</p>
-        </div>
-        <div class="down"></div>
-        <div class="step">
-          <div class="step-title"><code>Decode + dispatch</code><span class="tag">TB2 container</span></div>
-          <p>The completed line is base64-decoded into a TB2 container holding one or more
-             records. Each <code>m&lt;id&gt;,…</code> record is parsed in order and dispatched to its
-             connection's behaviour via <code>_u_MQTTDataReceived</code>.</p>
-        </div>
-      </div>
-    </section>
   </div>
 
-  <!-- ── Return path ─────────────────────────── -->
-  <section class="aux">
-    <h2>The return path (egress)</h2>
-    <p class="lede">The keyboard channel is one-way — the world cannot type back.
-       Its only outbound channel is the VRChat log file, which closes the loop:</p>
-    <div class="aux-grid">
-      <div class="step">
-        <div class="step-title"><code>Debug.Log</code><span class="tag">Udon world</span></div>
-        <p>The world writes marked lines — <code>[UdonMQTT] PING</code>, <code>PUB</code>,
-           <code>SUB</code>, <code>UNSUB</code>, <code>RESET</code>, with arguments
-           base64-encoded — and VRChat flushes them to
-           <code>output_log_*.txt</code>.</p>
-      </div>
-      <div class="step">
-        <div class="step-title"><code>LogParser</code><span class="tag">bridge, tail thread</span></div>
-        <p>A <code>FileSystemWatcher</code> catches new log files; the bridge tails the
-           newest one, parses <code>[UdonMQTT]</code> lines, and forwards publishes and
-           subscriptions to the MQTT broker.</p>
-        <p class="fine">Gotcha: the keyboard thread owns the VRChat window detection that
-           <code>LogParser</code> depends on — it must run even when the keyboard ingress
-           is disabled.</p>
-      </div>
-      <div class="step">
-        <div class="step-title"><code>PING &rarr; pong</code><span class="tag">watchdog</span></div>
-        <p>The world logs a <code>PING</code>; the bridge answers with the connection key
-           as a <code>k</code> record on the priority helper line. The world's 15&nbsp;s
-           pong timeout is <em>why</em> helper lines pre-empt data lines — and why the
-           bridge warns at startup if throttle settings could let a worst-case line
-           eat that margin.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── Failure & recovery ──────────────────── -->
-  <section class="aux">
-    <h2>Failure &amp; recovery</h2>
-    <p class="lede">Three independent failure modes, one repair mechanism:</p>
-    <div class="aux-grid">
-      <div class="step">
-        <div class="step-title"><code>Quota abort</code><span class="tag">Win32</span></div>
-        <p><code>PostMessage</code> returns <code>FALSE</code> with
-           <code>ERROR_NOT_ENOUGH_QUOTA</code> — the character is gone and the rest of
-           the line is pointless. The bridge aborts the line and counts the drop.</p>
-      </div>
-      <div class="step">
-        <div class="step-title"><code>Window loss</code><span class="tag">mid-line</span></div>
-        <p><code>IsWindow</code> fails — VRChat closed or crashed. The acquire loop
-           retries every second: <code>FindWindow("VRChat")</code> plus a PID check
-           against <code>VRChat.exe</code>, so a lookalike window title is never typed into.</p>
-      </div>
-      <div class="step">
-        <div class="step-title"><code>Session reset</code><span class="tag">world RESET</span></div>
-        <p>A world reset bumps a generation counter and empties the queues; a batch
-           assembled across the reset belongs to a dead session and is discarded
-           before typing.</p>
+  <!-- ── Bridge window ─────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">▣</span><span class="t-text">UdonMQTT-Bridge.exe</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <fieldset class="group">
+        <legend>SendMQTTData(id, bytes) <span class="tag">— MQTT client thread</span></legend>
+        <p>A subscribed broker message arrives. The payload is UTF-8 round-tripped,
+           size-gated (<code>MaxMessageSizeBytes</code>), framed as a TB2 record, and enqueued
+           into that connection's queue — 256 <code>ConcurrentQueue</code>s, with #255 reserved
+           for helper traffic (connection keys / pong).</p>
+        <p class="fine"><strong>TB2</strong> = <em>tag-batch, version&nbsp;2</em> — the ingress
+           wire format that replaced the original one-JSON-object-per-line scheme. Each
+           record is a single tag character (<code>m</code>&nbsp;data, <code>k</code>&nbsp;key,
+           <code>s</code>/<code>r</code>/<code>u</code>&nbsp;acks) followed by positional,
+           length-framed fields, so several records can be batched into one keyboard line
+           and parsed in Udon without any JSON handling on the hot path.</p>
+        <div class="wire"><b>m</b>&lt;id&gt;<b>,</b>&lt;len&gt;<b>:</b>&lt;payload&gt;<b>;</b>     one framed record per message</div>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>KeyboardManager.Run <span class="tag">— keyboard thread</span></legend>
+        <p>Finds the target with <code>FindWindow("VRChat")</code> and verifies the window's PID
+           actually belongs to <code>VRChat.exe</code>. Then assembles one <em>line</em> per cycle:
+           helper records get a dedicated priority line; otherwise a data line round-robins
+           queues 0–254 under a byte budget, first record unconditional (anti-starvation),
+           with a per-connection cooldown (≈2 records / 700&nbsp;ms).</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>Base64 + throttle <span class="tag">— keyboard thread</span></legend>
+        <p>The whole container is encoded with <code>Convert.ToBase64String</code> — pure ASCII,
+           no character that could ever mean anything to VRChat UI. Sending is paced by a
+           token bucket (default 400&nbsp;chars/s, 800 burst), a minimum line interval, and
+           small sleeps between chunks so the Win32 queue never builds a deep backlog.</p>
+      </fieldset>
+      <div class="statusbar">
+        <div class="cell grow">3 threads: MQTT · keyboard · log tail</div>
+        <div class="cell">token bucket: 400 chars/s</div>
+        <div class="cell">burst: 800</div>
       </div>
     </div>
-    <p class="converge">All three converge on the <strong>residue flush</strong>: a bare
-       <code>|</code> is posted before the next real line, terminating whatever half-typed
-       fragment may sit in the world's accumulator. An empty line is a no-op on the world
-       side — which is exactly what makes this repair unconditionally safe to send.</p>
-  </section>
+  </div>
 
-  <!-- ── Worked trace ────────────────────────── -->
-  <section class="trace">
-    <h2>One message, end to end</h2>
-    <p class="lede">A VR&nbsp;Phone state update (<code>s4,Alice,</code> — in-call, caller Alice) on connection&nbsp;90:</p>
-    <div class="trace-steps">
-      <div class="trace-row">
-        <span class="trace-label">MQTT payload</span>
-        <span class="trace-val">s4,Alice,</span>
-      </div>
-      <div class="trace-row">
-        <span class="trace-label">TB2 record</span>
-        <span class="trace-val"><b>m90,9:</b>s4,Alice,<b>;</b></span>
-      </div>
-      <div class="trace-row">
-        <span class="trace-label">Base64 container</span>
-        <span class="trace-val">bTkwLDk6czQsQWxpY2UsOw==</span>
-      </div>
-      <div class="trace-row">
-        <span class="trace-label">Posted as</span>
-        <span class="trace-val">25 &times; WM_CHAR&nbsp;&nbsp;(24 chars + <b>|</b>)</span>
-      </div>
-      <div class="trace-row">
-        <span class="trace-label">World sees</span>
-        <span class="trace-val">inputString fragments &rarr; accumulator &rarr; <b>|</b> &rarr; decode &rarr; _u_MQTTDataReceived("s4,Alice,")</span>
+  <!-- ── Boundary dialog: process ──────────── -->
+  <div class="dialog">
+    <div class="titlebar"><span class="t-icon">⚠</span><span class="t-text">System Message — process boundary</span>
+      <span class="tb-btns"><span>×</span></span></div>
+    <div class="dialog-body">
+      <span class="dialog-icon">⚠</span>
+      <p>P/Invoke into <code>user32.dll</code> — each character crosses into VRChat's
+         window-thread message queue as an ordinary posted window message.</p>
+    </div>
+    <div class="dialog-btnrow"><span class="btn95">PostMessage( hWnd, WM_CHAR, ch, 0 )</span></div>
+  </div>
+
+  <!-- ── Win32 window ──────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">🗔</span><span class="t-text">win32k — System</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <fieldset class="group">
+        <legend>PostMessage(hWnd, WM_CHAR, ch, 0) <span class="tag">— 0x0102</span></legend>
+        <p>One call per character. <code>PostMessage</code> is asynchronous and queue-targeted:
+           the character lands in the window thread's queue regardless of focus —
+           this is why the keyboard channel works while VRChat is unfocused.</p>
+        <p class="fine">The only handle involved is an <code>HWND</code> — a public window
+           identifier any process can look up, not a process handle. The kernel's window
+           manager (<code>win32k</code>) copies the two parameter words into a queue
+           <em>it</em> owns; at no point does the bridge reach into VRChat's address space.</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>Posted-message queue <span class="tag">— kernel-managed</span></legend>
+        <p>Messages persist here until the player pumps them — nothing is lost between
+           frames, so a slow frame just means a longer <code>inputString</code> next frame.
+           Delivery is <em>pull</em>-based: VRChat's own message loop
+           (<code>GetMessage</code>/<code>PeekMessage</code>) dequeues each message when the
+           window thread chooses to — the sender cannot force any code to run.</p>
+        <p class="fine">Hard limit: 10,000 posted messages per queue. Beyond that
+           <code>PostMessage</code> fails with <code>ERROR_NOT_ENOUGH_QUOTA</code> and the character is
+           gone — the bridge checks the return value, aborts the line, and re-frames
+           with a residue&nbsp;<code>|</code>. The token bucket keeps the backlog far below this.</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>Sending, not injection <span class="tag">— boundary semantics</span></legend>
+        <p><code>WM_CHAR</code> is the exact message a hardware keystroke produces after
+           <code>TranslateMessage</code> — the same translated-character path used by touch
+           keyboards, IMEs, and accessibility tools. Every instruction that processes it is
+           VRChat's own, unmodified code. "Injection" means putting foreign code or data
+           <em>inside</em> the target process; nothing here crosses that line:</p>
+        <div class="contrast">
+          <fieldset class="group no">
+            <legend>Injection would mean</legend>
+            <ul>
+              <li><code>OpenProcess</code> — a handle into VRChat's process</li>
+              <li><code>WriteProcessMemory</code> / <code>CreateRemoteThread</code> — foreign code or data in its address space</li>
+              <li><code>SetWindowsHookEx</code> with a DLL, IAT or inline patches — VRChat executing supplied code</li>
+              <li>Altered runtime behaviour — anti-tamper (EAC) territory</li>
+            </ul>
+          </fieldset>
+          <fieldset class="group yes">
+            <legend>This channel does</legend>
+            <ul>
+              <li>Holds an <code>HWND</code> only — never a process handle</li>
+              <li>Parameters copied by the kernel into its own queue — zero access to VRChat memory</li>
+              <li>VRChat dequeues voluntarily via its own message loop — pull, not push</li>
+              <li>Functionally identical to typing on an on-screen keyboard</li>
+            </ul>
+          </fieldset>
+        </div>
+        <p class="fine" style="margin-top: 9px;">Also deliberately absent: no <code>WM_KEYDOWN</code>/<code>WM_KEYUP</code>,
+           no <code>SendInput</code>, no synthesized key state. <code>Input.GetKey</code> never
+           sees anything, so no movement, jump, or other keybinds can trigger — only
+           translated character input that feeds <code>Input.inputString</code>, an API
+           VRChat's official Udon documentation lists as available to worlds.</p>
+      </fieldset>
+      <div class="statusbar">
+        <div class="cell grow">posted-message queue of the VRChat window thread</div>
+        <div class="cell">quota: 10,000 msgs</div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <footer>
-    <p style="margin: 0 0 8px;">Untested edges: whether an open VRChat chatbox consumes
-    characters before <code>inputString</code>; IME composition diverting input; ClientSim
-    breaking <code>Input</code> polling in editor Play Mode (real builds unaffected —
-    validate there). And everything past the frame boundary scales with the receiver's
-    framerate, so timeouts belong in wall-clock time, never frame counts.</p>
-    <p style="margin: 0;">Grounded in <code>KeyboardManager.cs</code>, <code>LogParser.cs</code>,
-    and <code>docs/keyboard-ingress.md</code> in the UdonMQTT-Bridge repo. Semantics verified
-    against Unity&nbsp;2022.3 docs, UnityCsReference, and the Win32 <code>PostMessageW</code>
-    documentation.</p>
-  </footer>
+  <!-- ── Boundary dialog: frame ────────────── -->
+  <div class="dialog">
+    <div class="titlebar"><span class="t-icon">ℹ</span><span class="t-text">System Message — frame boundary</span>
+      <span class="tb-btns"><span>×</span></span></div>
+    <div class="dialog-body">
+      <span class="dialog-icon">ℹ</span>
+      <p>Drained once per rendered frame — from here on, everything is paced by the
+         receiver's framerate, not by wall clock.</p>
+    </div>
+    <div class="dialog-btnrow"><span class="btn95">GetMessage / PeekMessage</span></div>
+  </div>
+
+  <!-- ── Unity window ──────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">▶</span><span class="t-text">VRChat.exe — Running</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <fieldset class="group">
+        <legend>Message pump <span class="tag">— window thread</span></legend>
+        <p>The player's message loop dispatches each queued <code>WM_CHAR</code> — translated
+           character input, exactly what a physical keystroke produces after
+           <code>TranslateMessage</code>.</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>EarlyUpdate.UpdateInputManager <span class="tag">— player loop</span></legend>
+        <p>Once per rendered frame — before <code>FixedUpdate</code>, <code>Update</code>, and
+           <code>LateUpdate</code> — the legacy Input Manager rebuilds its state. Every character
+           that arrived since the previous frame is concatenated into one string.</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>Input.inputString <span class="tag">— one-frame snapshot</span></legend>
+        <p>ASCII-only, read-only, non-destructive: repeated reads in a frame return the
+           same string and nothing can clear it. But it lives exactly one rendered frame —
+           next frame's rebuild replaces it whether or not anyone read it.</p>
+      </fieldset>
+      <div class="statusbar">
+        <div class="cell grow">Unity 2022.3 · legacy Input Manager</div>
+        <div class="cell">Run In Background: on</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Boundary dialog: udon ─────────────── -->
+  <div class="dialog">
+    <div class="titlebar"><span class="t-icon">ℹ</span><span class="t-text">System Message — into the Udon VM</span>
+      <span class="tb-btns"><span>×</span></span></div>
+    <div class="dialog-body">
+      <span class="dialog-icon">ℹ</span>
+      <p>Must be read <em>every</em> rendered frame — any slower poll silently drops that
+         frame's characters. <code>Update()</code> is the only safe cadence.</p>
+    </div>
+    <div class="dialog-btnrow"><span class="btn95">Update()</span></div>
+  </div>
+
+  <!-- ── Udon window ───────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">◆</span><span class="t-text">UdonMQTT Receiver — Udon VM (inside VRChat.exe)</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <fieldset class="group">
+        <legend>Update() reader <span class="tag">— every frame</span></legend>
+        <p>Reads <code>Input.inputString</code> and appends it to a persistent accumulator —
+           a line routinely spans many frames. Stray characters outside the base64
+           alphabet (a human typo, an Enter keypress) are skipped by the decoder.</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>'|' terminates the line <span class="tag">— delimiter</span></legend>
+        <p>Deliberately not Enter: Enter is the one key that could submit VRChat UI
+           (the chatbox) if a text field ever had focus. <code>|</code> sits outside the base64
+           alphabet, and an empty line is a no-op — which is what makes the bridge's
+           residue flush after restarts and aborts always safe.</p>
+      </fieldset>
+      <div class="flow-arrow">▼</div>
+      <fieldset class="group">
+        <legend>Decode + dispatch <span class="tag">— TB2 container</span></legend>
+        <p>The completed line is base64-decoded into a TB2 container holding one or more
+           records. Each <code>m&lt;id&gt;,…</code> record is parsed in order and dispatched to its
+           connection's behaviour via <code>_u_MQTTDataReceived</code>.</p>
+      </fieldset>
+      <div class="statusbar">
+        <div class="cell grow">accumulator: '|'-terminated lines</div>
+        <div class="cell">alphabet: base64 + |</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Return path window ────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">↩</span><span class="t-text">Return path (egress) — output_log_*.txt</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <p class="intro">The keyboard channel is one-way — the world cannot type back.
+         Its only outbound channel is the VRChat log file, which closes the loop:</p>
+      <div class="aux-grid">
+        <fieldset class="group">
+          <legend>Debug.Log <span class="tag">— Udon world</span></legend>
+          <p>The world writes marked lines — <code>[UdonMQTT] PING</code>, <code>PUB</code>,
+             <code>SUB</code>, <code>UNSUB</code>, <code>RESET</code>, with arguments
+             base64-encoded — and VRChat flushes them to
+             <code>output_log_*.txt</code>.</p>
+        </fieldset>
+        <fieldset class="group">
+          <legend>LogParser <span class="tag">— bridge, tail thread</span></legend>
+          <p>A <code>FileSystemWatcher</code> catches new log files; the bridge tails the
+             newest one, parses <code>[UdonMQTT]</code> lines, and forwards publishes and
+             subscriptions to the MQTT broker.</p>
+          <p class="fine">Gotcha: the keyboard thread owns the VRChat window detection that
+             <code>LogParser</code> depends on — it must run even when the keyboard ingress
+             is disabled.</p>
+        </fieldset>
+        <fieldset class="group">
+          <legend>PING → pong <span class="tag">— watchdog</span></legend>
+          <p>The world logs a <code>PING</code>; the bridge answers with the connection key
+             as a <code>k</code> record on the priority helper line. The world's 15&nbsp;s
+             pong timeout is <em>why</em> helper lines pre-empt data lines — and why the
+             bridge warns at startup if throttle settings could let a worst-case line
+             eat that margin.</p>
+        </fieldset>
+      </div>
+      <div class="statusbar">
+        <div class="cell grow">read-only · FileShare.ReadWrite — never locks VRChat's log</div>
+        <div class="cell">pong deadline: 15 s</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Failure & recovery window ─────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">✚</span><span class="t-text">Failure &amp; recovery</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <p class="intro">Three independent failure modes, one repair mechanism:</p>
+      <div class="aux-grid">
+        <fieldset class="group">
+          <legend>Quota abort <span class="tag">— Win32</span></legend>
+          <p><code>PostMessage</code> returns <code>FALSE</code> with
+             <code>ERROR_NOT_ENOUGH_QUOTA</code> — the character is gone and the rest of
+             the line is pointless. The bridge aborts the line and counts the drop.</p>
+        </fieldset>
+        <fieldset class="group">
+          <legend>Window loss <span class="tag">— mid-line</span></legend>
+          <p><code>IsWindow</code> fails — VRChat closed or crashed. The acquire loop
+             retries every second: <code>FindWindow("VRChat")</code> plus a PID check
+             against <code>VRChat.exe</code>, so a lookalike window title is never typed into.</p>
+        </fieldset>
+        <fieldset class="group">
+          <legend>Session reset <span class="tag">— world RESET</span></legend>
+          <p>A world reset bumps a generation counter and empties the queues; a batch
+             assembled across the reset belongs to a dead session and is discarded
+             before typing.</p>
+        </fieldset>
+      </div>
+      <div class="msgbox">
+        <span class="dialog-icon">ℹ</span>
+        <p>All three converge on the <strong>residue flush</strong>: a bare
+           <code>|</code> is posted before the next real line, terminating whatever half-typed
+           fragment may sit in the world's accumulator. An empty line is a no-op on the world
+           side — which is exactly what makes this repair unconditionally safe to send.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Trace window ──────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">🗎</span><span class="t-text">trace.log — Notepad</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <p class="intro">One message, end to end — a VR&nbsp;Phone state update
+         (<code>s4,Alice,</code> — in-call, caller Alice) on connection&nbsp;90:</p>
+      <div class="paper trace-rows">
+        <div class="trace-row">
+          <span class="trace-label">MQTT payload</span>
+          <span class="trace-val">s4,Alice,</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">TB2 record</span>
+          <span class="trace-val"><b>m90,9:</b>s4,Alice,<b>;</b></span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Base64 container</span>
+          <span class="trace-val">bTkwLDk6czQsQWxpY2UsOw==</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">Posted as</span>
+          <span class="trace-val">25 &times; WM_CHAR&nbsp;&nbsp;(24 chars + <b>|</b>)</span>
+        </div>
+        <div class="trace-row">
+          <span class="trace-label">World sees</span>
+          <span class="trace-val">inputString fragments &rarr; accumulator &rarr; <b>|</b> &rarr; decode &rarr; _u_MQTTDataReceived("s4,Alice,")</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Readme window ─────────────────────── -->
+  <div class="window">
+    <div class="titlebar"><span class="t-icon">🗎</span><span class="t-text">readme.txt — Notepad</span>
+      <span class="tb-btns"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="client">
+      <div class="paper readme">
+        <p>Untested edges: whether an open VRChat chatbox consumes characters before
+           <code>inputString</code>; IME composition diverting input; ClientSim breaking
+           <code>Input</code> polling in editor Play Mode (real builds unaffected — validate
+           there). And everything past the frame boundary scales with the receiver's
+           framerate, so timeouts belong in wall-clock time, never frame counts.</p>
+        <p>Grounded in <code>KeyboardManager.cs</code>, <code>LogParser.cs</code>, and
+           <code>docs/keyboard-ingress.md</code> in the UdonMQTT-Bridge repo. Semantics
+           verified against Unity&nbsp;2022.3 docs, UnityCsReference, and the Win32
+           <code>PostMessageW</code> documentation.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Taskbar ───────────────────────────── -->
+  <div class="taskbar">
+    <span class="start">⊞ Start</span>
+    <span class="task">⌨ keyboard-ingress-flow</span>
+    <span class="tray">WM_CHAR · 0x0102</span>
+  </div>
 </div>
 </body>
 </html>
