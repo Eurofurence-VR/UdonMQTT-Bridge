@@ -105,6 +105,35 @@
   .client { padding: 12px 12px 10px; }
   .client > p.intro { margin: 0 0 12px; }
 
+  /* direction lane banners */
+  .lane {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 0 0 22px;
+    padding: 7px 12px;
+    color: #FFFFFF;
+    font-size: 12px;
+    border: 1px solid var(--lo);
+    box-shadow: inset 1px 1px 0 rgba(255,255,255,0.35), 2px 2px 0 rgba(0,0,0,0.35);
+  }
+  .lane.ingress { background: linear-gradient(90deg, var(--title1), var(--title2)); }
+  .lane.egress  { background: linear-gradient(90deg, #005A00, #2E8B2E); }
+  .lane .lane-name {
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+    font-weight: 700;
+    font-size: 12.5px;
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
+  .lane .lane-desc { opacity: 0.92; }
+  .lane code {
+    font-size: 0.95em;
+    background: rgba(255,255,255,0.18);
+    padding: 0 3px;
+  }
+
   /* status bar */
   .statusbar {
     display: flex;
@@ -370,6 +399,14 @@
     </div>
   </div>
 
+  <!-- ── Ingress lane banner ───────────────── -->
+  <div class="lane ingress">
+    <span class="lane-name">▼ INGRESS</span>
+    <span class="lane-desc">external &rarr; VRChat. Begins here: a broker message reaches the
+      bridge. Everything below, down to <code>_u_MQTTDataReceived</code> in the Udon window,
+      is this one channel: characters typed into VRChat.</span>
+  </div>
+
   <!-- ── Bridge window ─────────────────────── -->
   <div class="window">
     <div class="titlebar"><span class="t-icon">▣</span><span class="t-text">UdonMQTT-Bridge.exe</span>
@@ -580,8 +617,18 @@
       <div class="statusbar">
         <div class="cell grow">accumulator: '|'-terminated lines</div>
         <div class="cell">alphabet: base64 + |</div>
+        <div class="cell">ingress ends here</div>
       </div>
     </div>
+  </div>
+
+  <!-- ── Egress lane banner ────────────────── -->
+  <div class="lane egress">
+    <span class="lane-name">▲ EGRESS</span>
+    <span class="lane-desc">VRChat &rarr; external. The ingress channel above is one-way, so
+      the reply channel begins here: the world writes a <code>Debug.Log</code> line, and it
+      ends at the MQTT broker. A completely separate mechanism: log-file tailing, no
+      window messages involved.</span>
   </div>
 
   <!-- ── Return path window ────────────────── -->
