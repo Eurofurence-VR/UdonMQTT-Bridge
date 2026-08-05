@@ -46,6 +46,14 @@ namespace UdonMQTT_Bridge.Services
             _consoleCopy = new GuiConsoleCopy(logPath);
             _consoleCopy.LineWritten += line => LogLine?.Invoke(line);
 
+            // Surface any command-line overrides in the log (they take precedence, but aren't saved)
+            if (ConfigService.Overrides.Count > 0)
+            {
+                Console.WriteLine($"Applying {ConfigService.Overrides.Count} command-line override(s) (not persisted):");
+                foreach (var line in ConfigOverrides.Describe(ConfigService.Overrides))
+                    Console.WriteLine("  " + line);
+            }
+
             // Start Prometheus metrics
             UdonMQTT.PrometheusMetricsNet.StartServer(config);
 
