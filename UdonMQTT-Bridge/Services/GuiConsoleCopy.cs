@@ -26,7 +26,8 @@ namespace UdonMQTT_Bridge.Services
             {
                 try
                 {
-                    fw = new StreamWriter(File.Create(logFilePath), Encoding.UTF8) { AutoFlush = true };
+                    // FileShare.Read so the live log can be tailed while the app is running
+                    fw = new StreamWriter(new FileStream(logFilePath, FileMode.Create, FileAccess.Write, FileShare.Read), Encoding.UTF8) { AutoFlush = true };
                 }
                 catch { /* if log file can't be created just skip it */ }
             }
@@ -62,14 +63,16 @@ namespace UdonMQTT_Bridge.Services
                 _onLine = onLine;
             }
 
-            // TextWriter routes single-arg WriteLine calls through here
+            // TextWriter routes single-arg WriteLine calls through here.
+            // File and GUI are written BEFORE the original console: stdout can be a dead/broken
+            // pipe (e.g. detached parent process) and must never take down file/GUI logging.
             public override void WriteLine(string? value)
             {
                 string ts = DateTime.Now.ToString("HH:mm:ss");
                 string line = $"[{ts}] {value ?? ""}";
-                _console.WriteLine(line);
                 _file?.WriteLine(line);
                 _onLine(line);
+                try { _console.WriteLine(line); } catch { }
             }
 
             // Catch char-by-char writes (e.g. from Debug.Write)
@@ -85,15 +88,15 @@ namespace UdonMQTT_Bridge.Services
                 else
                 {
                     _lineBuffer.Append(value);
-                    _console.Write(value);
                     _file?.Write(value);
+                    try { _console.Write(value); } catch { }
                 }
             }
 
             public override void Flush()
             {
-                _console.Flush();
                 _file?.Flush();
+                try { _console.Flush(); } catch { }
             }
         }
     }

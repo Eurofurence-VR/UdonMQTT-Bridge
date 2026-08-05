@@ -65,6 +65,13 @@ namespace UdonMQTT_Bridge.ViewModels
         private double _uptimeSeconds;
         public double UptimeSeconds { get => _uptimeSeconds; private set => SetField(ref _uptimeSeconds, value); }
 
+        // ── World subscriptions ───────────────────────────────────────────────
+        public ObservableCollection<WorldSubscription> WorldSubscriptions { get; } = new();
+        private string _worldSubscriptionsFingerprint = "";
+
+        private bool _hasSubscriptions;
+        public bool HasSubscriptions { get => _hasSubscriptions; private set => SetField(ref _hasSubscriptions, value); }
+
         // ── Log ───────────────────────────────────────────────────────────────
         public ObservableCollection<string> LogLines { get; } = new();
 
@@ -133,6 +140,17 @@ namespace UdonMQTT_Bridge.ViewModels
                 Errors = snap.Errors;
                 MessagesDropped = snap.MessagesDroppedOversized;
                 UptimeSeconds = snap.ProcessUptimeSeconds;
+
+                // Only rebuild the subscription list when it actually changed (avoids flicker)
+                string fingerprint = string.Join("\n", snap.WorldSubscriptions.Select(s => s.ConnectionId + "\t" + s.Topic));
+                if (fingerprint != _worldSubscriptionsFingerprint)
+                {
+                    _worldSubscriptionsFingerprint = fingerprint;
+                    WorldSubscriptions.Clear();
+                    foreach (var s in snap.WorldSubscriptions)
+                        WorldSubscriptions.Add(s);
+                    HasSubscriptions = WorldSubscriptions.Count > 0;
+                }
             });
         }
 

@@ -356,6 +356,10 @@ namespace UdonMQTT
         {
             Console.WriteLine("World sent ONLINE status. We are now online.");
             PrometheusMetricsNet.SetWorldConnected(true);
+            if (mqttManager.SubscriptionCount == 0)
+            {
+                Console.WriteLine("[WARN] World is online with no subscriptions registered (normal right after a world load - SUBs should follow within seconds). If this state persists, the world is assuming stale subscriptions from before a bridge restart and needs a rejoin/reload to re-subscribe.");
+            }
         }
         void Badline(string stage)
         {

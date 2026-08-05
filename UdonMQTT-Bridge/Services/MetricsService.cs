@@ -1,7 +1,14 @@
 using System.Net.Http;
+using System.Text.RegularExpressions;
 
 namespace UdonMQTT_Bridge.Services
 {
+    public class WorldSubscription
+    {
+        public string ConnectionId { get; set; } = "";
+        public string Topic { get; set; } = "";
+    }
+
     public class MetricsSnapshot
     {
         public bool Available { get; set; }
@@ -19,6 +26,7 @@ namespace UdonMQTT_Bridge.Services
         public long Errors { get; set; }
         public long MessagesDroppedOversized { get; set; }
         public double ProcessUptimeSeconds { get; set; }
+        public List<WorldSubscription> WorldSubscriptions { get; set; } = new();
     }
 
     public class MetricsService
@@ -39,9 +47,14 @@ namespace UdonMQTT_Bridge.Services
             }
         }
 
+        private static readonly Regex SubscriptionInfoRegex = new(
+            "^udonmqtt_mqtt_subscription_info\\{connection_id=\"([^\"]*)\",topic=\"((?:[^\"\\\\]|\\\\.)*)\"\\}\\s+1",
+            RegexOptions.Compiled);
+
         private static MetricsSnapshot Parse(string text)
         {
             var vals = new Dictionary<string, double>(StringComparer.Ordinal);
+            var subscriptions = new List<WorldSubscription>();
 
             foreach (var rawLine in text.Split('\n'))
             {
@@ -54,8 +67,20 @@ namespace UdonMQTT_Bridge.Services
                 string name = line[..space];
                 string valStr = line[(space + 1)..].Trim();
 
-                // Strip labels like metric{label="x"} value — skip labelled lines
-                if (name.Contains('{')) continue;
+                // Labelled lines: only the subscription info series is of interest
+                if (name.Contains('{'))
+                {
+                    var m = SubscriptionInfoRegex.Match(line);
+                    if (m.Success)
+                    {
+                        subscriptions.Add(new WorldSubscription
+                        {
+                            ConnectionId = m.Groups[1].Value,
+                            Topic = m.Groups[2].Value.Replace("\\\"", "\"").Replace("\\\\", "\\"),
+                        });
+                    }
+                    continue;
+                }
 
                 if (double.TryParse(valStr, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out double v))
@@ -63,6 +88,7 @@ namespace UdonMQTT_Bridge.Services
                     vals[name] = v;
                 }
             }
+            subscriptions.Sort((a, b) => string.CompareOrdinal(a.ConnectionId, b.ConnectionId));
 
             return new MetricsSnapshot
             {
@@ -81,6 +107,7 @@ namespace UdonMQTT_Bridge.Services
                 Errors = (long)GetVal(vals, "udonmqtt_errors_total"),
                 MessagesDroppedOversized = (long)GetVal(vals, "udonmqtt_messages_dropped_oversized_total"),
                 ProcessUptimeSeconds = GetVal(vals, "udonmqtt_process_uptime_seconds"),
+                WorldSubscriptions = subscriptions,
             };
         }
 

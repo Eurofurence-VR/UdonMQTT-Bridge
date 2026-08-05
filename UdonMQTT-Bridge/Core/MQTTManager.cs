@@ -16,6 +16,7 @@ namespace UdonMQTT
         private MqttClientOptions mqttOptions;
         private KeyboardManager keyboardManager;
         private ConcurrentDictionary<int, string> mqttSubscriptions = new ConcurrentDictionary<int, string>();
+        public int SubscriptionCount => mqttSubscriptions.Count;
         private string baseTopic;
         private string joinWorldTopic;
         private int maxMessageSizeBytes;
@@ -89,8 +90,7 @@ namespace UdonMQTT
                     foreach (var subscription in mqttSubscriptions)
                     {
                         Console.WriteLine("Resubscribing to topic: " + subscription.Value);
-                        await mqttClient.SubscribeAsync(subscription.Value);
-                        
+                        SubscribeGranted(await mqttClient.SubscribeAsync(subscription.Value), subscription.Value);
                     }
                 }
                 else
@@ -134,6 +134,7 @@ namespace UdonMQTT
                     var mqttMessage = builder.Build();
                     await mqttClient.PublishAsync(mqttMessage);
                     PrometheusMetricsNet.IncrementMqttMessagesPublished();
+                    if (debugMode) Console.WriteLine($"[DEBUG] World published to topic: {topic} ({message.Length} chars, retain={retain})");
                 }
                 catch (Exception ex)
                 {
@@ -157,13 +158,20 @@ namespace UdonMQTT
                 return;
             }
 
+            bool matched = false;
             foreach (var subscription in mqttSubscriptions)
             {
                 if (MqttTopicFilterComparer.Compare(topic, subscription.Value) == MqttTopicFilterCompareResult.IsMatch)
                 {
+                    matched = true;
                     int connectionID = subscription.Key;
+                    if (debugMode) Console.WriteLine($"[DEBUG] Forwarding message on topic '{topic}' ({payload.Length} bytes) to connectionID {connectionID}.");
                     await keyboardManager.SendMQTTData(connectionID, payload);
                 }
+            }
+            if (!matched && debugMode)
+            {
+                Console.WriteLine($"[DEBUG] Incoming message on topic '{topic}' matched no active world subscription, dropping.");
             }
         }
 
@@ -253,10 +261,36 @@ namespace UdonMQTT
                 {
                     if (!mqttSubscriptions.TryGetValue(connectionID, out string existingTopic) || existingTopic != topic)
                     {
-                        await mqttClient.SubscribeAsync(topic);
+                        if (existingTopic != null)
+                        {
+                            // Same connectionID subscribing to a different topic - most likely two in-world
+                            // devices sharing one connection ID (only one of them can work; last SUB wins)
+                            Console.WriteLine($"[WARN] connectionID {connectionID} subscribed with a different topic (old: {existingTopic}, new: {topic}) - possible connection ID collision between two devices!");
+                            PrometheusMetricsNet.IncrementError();
+                            mqttSubscriptions.TryRemove(connectionID, out _);
+                            if (!mqttSubscriptions.Any(entry => entry.Value == existingTopic))
+                            {
+                                await mqttClient.UnsubscribeAsync(existingTopic);
+                            }
+                        }
+                        var result = await mqttClient.SubscribeAsync(topic);
+                        if (!SubscribeGranted(result, topic))
+                        {
+                            PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
+                            await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                            return;
+                        }
                         mqttSubscriptions.TryAdd(connectionID, topic);
+                        PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
                         await keyboardManager.SendMQTTSubscribe(connectionID, topic);
                         PrometheusMetricsNet.IncrementMqttSubscriptions();
+                    }
+                    else
+                    {
+                        // The world retries SUB when our ack got lost on the keyboard channel - always re-ack,
+                        // otherwise the world waits forever for a subscription we already hold
+                        Console.WriteLine("Duplicate SUB from connectionID: " + connectionID + " for topic: " + topic + ", re-sending ack.");
+                        await keyboardManager.SendMQTTSubscribe(connectionID, topic);
                     }
                 }
                 else
@@ -285,6 +319,7 @@ namespace UdonMQTT
                     {
                         await mqttClient.UnsubscribeAsync(removedTopic);
                     }
+                    PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
                     await keyboardManager.SendMQTTUnsubscribe(connectionID);
                     PrometheusMetricsNet.DecrementMqttSubscriptions();
                 }
@@ -314,12 +349,20 @@ namespace UdonMQTT
 
                 if (topic.StartsWith(baseTopic) && !topic.StartsWith(baseTopic + "/bridge") && IsValidMqttTopicFilter(topic))
                 {
+                    var result = await mqttClient.SubscribeAsync(topic);
+                    if (!SubscribeGranted(result, topic))
+                    {
+                        PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
+                        await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                        return;
+                    }
                     mqttSubscriptions.TryAdd(connectionID, topic);
-                    await mqttClient.SubscribeAsync(topic);
+                    PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
                     await keyboardManager.SendMQTTResubscribe(connectionID, topic);
                 }
                 else
                 {
+                    PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
                     await keyboardManager.SendMQTTUnsubscribe(connectionID);
                 }
             }
@@ -354,6 +397,22 @@ namespace UdonMQTT
             }
         }
 
+        // MQTTnet does not throw when the broker refuses a subscription - the per-topic
+        // reason codes in the SUBACK must be checked explicitly (>= 128 means failure)
+        private bool SubscribeGranted(MqttClientSubscribeResult result, string topic)
+        {
+            foreach (var item in result.Items)
+            {
+                if ((int)item.ResultCode >= 128)
+                {
+                    Console.WriteLine($"Broker rejected subscription to topic: {topic} with code: {item.ResultCode}");
+                    PrometheusMetricsNet.IncrementError();
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private bool IsValidMqttTopicFilter(string topic)
         {
             if (string.IsNullOrEmpty(topic) || topic.Contains('\0')) return false;
@@ -383,6 +442,7 @@ namespace UdonMQTT
                 await mqttClient.UnsubscribeAsync(kvp.Value);
                 mqttSubscriptions.TryRemove(kvp.Key, out _);
             }
+            PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
             PrometheusMetricsNet.SetMqttSubscriptions(0);
         }
 

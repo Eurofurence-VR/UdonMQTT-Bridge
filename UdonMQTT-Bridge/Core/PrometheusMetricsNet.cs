@@ -52,6 +52,15 @@ namespace UdonMQTT
             "udonmqtt_mqtt_subscriptions",
             "Number of MQTT topic subscriptions active by UdonMQTT.");
 
+        // Info-style gauge: one series per active world subscription (value is always 1),
+        // connection ID and topic carried as labels so the GUI / Grafana can list them.
+        private static readonly Gauge MqttSubscriptionInfo = Metrics.CreateGauge(
+            "udonmqtt_mqtt_subscription_info",
+            "Active world subscriptions by connection ID and topic (value is always 1).",
+            new GaugeConfiguration { LabelNames = new[] { "connection_id", "topic" } });
+        private static readonly object subscriptionInfoLock = new object();
+        private static readonly System.Collections.Generic.List<string[]> knownSubscriptionLabels = new System.Collections.Generic.List<string[]>();
+
         private static readonly Gauge MqttConnected = Metrics.CreateGauge(
             "udonmqtt_mqtt_connected",
             "Whether UdonMQTT is currently connected to the MQTT broker (1 = connected, 0 = disconnected).");
@@ -193,6 +202,27 @@ namespace UdonMQTT
         public static void SetMqttSubscriptions(int subscriptions)
         {
             MqttSubscriptions.Set(subscriptions);
+        }
+        /// <summary>
+        /// Replaces the exported subscription list with the given snapshot.
+        /// Call after any subscription table mutation.
+        /// </summary>
+        public static void UpdateSubscriptionInfo(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<int, string>> subscriptions)
+        {
+            lock (subscriptionInfoLock)
+            {
+                foreach (var labels in knownSubscriptionLabels)
+                {
+                    MqttSubscriptionInfo.RemoveLabelled(labels);
+                }
+                knownSubscriptionLabels.Clear();
+                foreach (var subscription in subscriptions)
+                {
+                    var labels = new[] { subscription.Key.ToString(), subscription.Value };
+                    MqttSubscriptionInfo.WithLabels(labels).Set(1);
+                    knownSubscriptionLabels.Add(labels);
+                }
+            }
         }
 
         public static void SetMqttConnected(bool connected)

@@ -200,6 +200,40 @@
                         </UniformGrid>
 
                         <!-- Section label -->
+                        <TextBlock Text="WORLD SUBSCRIPTIONS"
+                                   FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,0,0,6"/>
+
+                        <!-- Active world subscriptions (connection ID -> topic) -->
+                        <Border Style="{StaticResource StatusCard}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="No active subscriptions"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                           Visibility="{Binding HasSubscriptions, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                <ItemsControl ItemsSource="{Binding WorldSubscriptions}"
+                                              Visibility="{Binding HasSubscriptions, Converter={StaticResource BoolToVisibility}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="60"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding ConnectionId}"
+                                                           Foreground="{StaticResource MutedBrush}"
+                                                           FontFamily="Consolas" FontSize="12"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Topic}"
+                                                           FontFamily="Consolas" FontSize="12"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Section label -->
                         <TextBlock Text="STATISTICS"
                                    FontSize="10" FontWeight="SemiBold"
                                    Foreground="{StaticResource MutedBrush}"
@@ -439,7 +473,7 @@
                                     <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="4"
                                              Text="{Binding ChunkSize, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Characters sent per keyboard injection tick"
+                                             ToolTip="Characters sent to the VRChat window per chunk"
                                              />
 
                                     <Label Grid.Row="4" Grid.Column="0" Content="Max Message Size (bytes)" VerticalAlignment="Center"/>
@@ -477,7 +511,7 @@
                                     <Label Grid.Row="0" Grid.Column="3" Content="Chunk Interval (ms)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
                                              Text="{Binding ChunkIntervalMS, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Interval between keyboard injection chunks"
+                                             ToolTip="Pause between sent keyboard chunks"
                                              />
 
                                     <Label Grid.Row="2" Grid.Column="0" Content="Key Update Interval (min)" VerticalAlignment="Center"/>
