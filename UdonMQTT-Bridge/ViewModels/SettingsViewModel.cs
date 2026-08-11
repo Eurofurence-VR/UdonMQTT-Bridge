@@ -1,3 +1,4 @@
+using MQTTnet;
 using System.IO;
 using UdonMQTT_Bridge.Services;
 
@@ -83,12 +84,12 @@ namespace UdonMQTT_Bridge.ViewModels
         public int MaxCharsPerSecond
         {
             get => _config.MaxCharsPerSecond;
-            set { _config.MaxCharsPerSecond = value; OnPropertyChanged(); Dirty(); }
+            set { _config.MaxCharsPerSecond = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
         }
         public int MinNewlineIntervalMs
         {
             get => _config.MinNewlineIntervalMs;
-            set { _config.MinNewlineIntervalMs = value; OnPropertyChanged(); Dirty(); }
+            set { _config.MinNewlineIntervalMs = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
         }
         public int MaxBurstChars
         {
@@ -122,10 +123,10 @@ namespace UdonMQTT_Bridge.ViewModels
             get => _config.KeyGracePeriodMinutes;
             set { _config.KeyGracePeriodMinutes = value; OnPropertyChanged(); Dirty(); }
         }
-        public int LogSearchTimeoutSeconds
+        public int PingTimeoutSeconds
         {
-            get => _config.LogSearchTimeoutSeconds;
-            set { _config.LogSearchTimeoutSeconds = value; OnPropertyChanged(); Dirty(); }
+            get => _config.PingTimeoutSeconds;
+            set { _config.PingTimeoutSeconds = value; OnPropertyChanged(); Dirty(); }
         }
         public int MinVrcProcessSeconds
         {
@@ -137,7 +138,7 @@ namespace UdonMQTT_Bridge.ViewModels
         public int MaxMessageSizeBytes
         {
             get => _config.MaxMessageSizeBytes;
-            set { _config.MaxMessageSizeBytes = value; OnPropertyChanged(); Dirty(); }
+            set { _config.MaxMessageSizeBytes = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
         }
 
         // ── Monitoring ────────────────────────────────────────────────────────
@@ -166,19 +167,77 @@ namespace UdonMQTT_Bridge.ViewModels
             set { _config.AutoStartOnLaunch = value; OnPropertyChanged(); Dirty(); }
         }
 
+        // ── Throughput warning (mirrors the KeyboardManager startup check, but live) ──
+        // The world's pong timeout is 15 s and derived from the default throttles; a
+        // worst-case line (solo max-size record) must leave margin under it.
+        private double WorstLineSeconds =>
+            MaxCharsPerSecond < 1
+                ? double.PositiveInfinity
+                : (MaxMessageSizeBytes + 11) * 4.0 / 3.0 / MaxCharsPerSecond + MinNewlineIntervalMs / 1000.0;
+
+        public bool HasThroughputWarning => WorstLineSeconds > 12.0;
+        public string ThroughputWarning =>
+            $"⚠ Worst-case line occupancy ≈ {WorstLineSeconds:F1} s — the world's pong timeout is 15 s. " +
+            "Raise Max Chars/sec or lower Max Message Size.";
+
+        private void NotifyThroughputWarning()
+        {
+            OnPropertyChanged(nameof(HasThroughputWarning));
+            OnPropertyChanged(nameof(ThroughputWarning));
+        }
+
         // ── Commands ──────────────────────────────────────────────────────────
         public RelayCommand SaveCommand { get; }
         public RelayCommand ReloadCommand { get; }
         public RelayCommand ResetDefaultsCommand { get; }
+        public RelayCommand TestConnectionCommand { get; }
+
+        private bool _testingConnection;
 
         public SettingsViewModel(ConfigService configService)
         {
             _configService = configService;
             _config = configService.LoadConfig();
 
-            SaveCommand = new RelayCommand(Save);
+            SaveCommand = new RelayCommand(() => Save());
             ReloadCommand = new RelayCommand(Reload);
             ResetDefaultsCommand = new RelayCommand(ResetDefaults);
+            TestConnectionCommand = new RelayCommand(
+                async () => await TestConnectionAsync(),
+                () => !_testingConnection);
+        }
+
+        /// <summary>Connects to the broker with the CURRENT (possibly unsaved) values and
+        /// reports the result — no need to save and start the bridge just to find out the
+        /// credentials are wrong. Uses the exact option-building the bridge uses.</summary>
+        private async Task TestConnectionAsync()
+        {
+            _testingConnection = true;
+            TestConnectionCommand.RaiseCanExecuteChanged();
+            StatusMessage = $"Testing connection to {BrokerAddress}:{Port}…";
+            try
+            {
+                var factory = new MQTTnet.MqttClientFactory();
+                using var client = factory.CreateMqttClient();
+                var options = UdonMQTT.MQTTManager.BuildClientOptions(_config);
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var result = await client.ConnectAsync(options, cts.Token);
+                await client.DisconnectAsync();
+                StatusMessage = $"✓ Broker connection OK ({result.ResultCode}{(UseTLS ? ", TLS" : "")}).";
+            }
+            catch (OperationCanceledException)
+            {
+                StatusMessage = "✗ Connection timed out after 5 s.";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"✗ Connection failed: {ex.Message}";
+            }
+            finally
+            {
+                _testingConnection = false;
+                TestConnectionCommand.RaiseCanExecuteChanged();
+            }
         }
 
         public UdonMQTT.Config GetConfig() => _config;
@@ -192,13 +251,43 @@ namespace UdonMQTT_Bridge.ViewModels
             OnPropertyChanged(nameof(ChangedProperties));
         }
 
-        private void Save()
+        public void Save()
         {
+            bool clamped = ValidateAndClamp();
             _configService.SaveConfig(_config);
             _changedProperties.Clear();
             HasUnsavedChanges = false;
-            StatusMessage = "Saved. Restart the bridge for changes to take effect.";
+            StatusMessage = clamped
+                ? "Saved — some values were clamped to protocol limits. Restart the bridge for changes to take effect."
+                : "Saved. Restart the bridge for changes to take effect.";
+            if (clamped) RefreshAllBindings();
             OnPropertyChanged(nameof(ChangedProperties));
+        }
+
+        /// <summary>Applies the wire-protocol hard limits plus basic sanity clamps before
+        /// saving — an out-of-range value doesn't degrade throughput, it makes the world
+        /// silently drop lines. Returns true if anything was adjusted.</summary>
+        private bool ValidateAndClamp()
+        {
+            bool changed = UdonMQTT.Config.ApplyLimits(_config);
+
+            if (_config.Port < 1 || _config.Port > 65535)
+            {
+                _config.Port = Math.Clamp(_config.Port, 1, 65535);
+                changed = true;
+            }
+            if (_config.PrometheusMetricsPort < 1 || _config.PrometheusMetricsPort > 65535)
+            {
+                _config.PrometheusMetricsPort = Math.Clamp(_config.PrometheusMetricsPort, 1, 65535);
+                changed = true;
+            }
+            if (_config.PingTimeoutSeconds < 15)
+            {
+                // Below the world's ~10 s ping cadence + margin the state would flap
+                _config.PingTimeoutSeconds = 15;
+                changed = true;
+            }
+            return changed;
         }
 
         private void Reload()

@@ -58,11 +58,11 @@ The status tab shows the live state of UdonMQTT after t is started.
 | Udon World | Whether the current VRChat world has loaded an Udon script |
 | Active Subscriptions | Number of active MQTT topic subscriptions |
 
-**Counter cards:** Messages Published, Messages Received, Keyboard Strings Sent, Log Lines Parsed, Errors, Dropped Messages, Reconnects, and Uptime.
+**Counter cards:** Messages Published, Messages Received, Keyboard Strings Sent, Log Lines Parsed, Errors, Dropped Messages, World Badlines, Quota Drops, Queued Records, Last World PING age, Reconnects, and Uptime. The subscription list shows per-connection pending queue depth.
 
-Metrics are fetched from the Prometheus endpoint exposed by UdonMQTT (configurable host/port). A banner is shown when metrics are unavailable. The **Refresh** button forces an immediate update.
+The dashboard reads metric values directly in-process (the Prometheus HTTP endpoint remains for external scraping), so a metrics-port conflict cannot blank the Status tab. The **Refresh** button forces an immediate update.
 
-**Console log:** Timestamped output from UdonMQTT, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\UdonMQTT\UdonMQTT_*.log` with rotation (max 5 files).
+**Console log:** Timestamped output from UdonMQTT with severity coloring (errors red, warnings amber, debug muted), a live text filter, Copy and Open-Log-Folder buttons, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\UdonMQTT\UdonMQTT_*.log` with rotation (max 5 files).
 
 ### Settings Tab
 
@@ -70,13 +70,13 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 
 | Group | Settings |
 |---|---|
-| **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, join-world topic, auto-start on launch |
-| **Rate Limiting** | Max chars/sec, burst size, min newline interval (ms), chunk size (chars) |
-| **Timing** | Log parser interval (ms), chunk send interval (ms), key rotation interval (min), key grace period (min), log search timeout (sec) |
-| **Messages & Monitoring** | Max message size (bytes), Prometheus host, Prometheus port |
+| **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, join-world topic, auto-start on launch, **Test Connection** button |
+| **Rate Limiting** | Max chars/sec, burst size, min newline interval (ms), chunk size (chars), max message size — with a live warning when the values would break the world's 15 s pong timeout |
+| **Timing** | Log parser interval (ms), chunk send interval (ms), key rotation interval (min), key grace period (min), world ping timeout (sec), min VRC process age (sec) |
+| **Messages & Monitoring** | Prometheus host, Prometheus port |
 | **Debug** | Debug mode toggle |
 
-**Reset Defaults** restores all fields to built-in defaults without saving. **Reload** discards unsaved edits and reloads from disk.
+**Test Connection** connects to the broker with the current (unsaved) values and reports the result without starting the bridge. Values are validated and clamped to the wire-protocol hard limits on save. **Save & Restart** (shown while the bridge runs) applies changes immediately. **Reset Defaults** restores all fields to built-in defaults without saving. **Reload** discards unsaved edits and reloads from disk.
 
 ---
 
@@ -88,11 +88,18 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 
 ---
 
+## Reliability
+
+- **Reconnect backoff**: broker reconnection is single-flight with exponential backoff + jitter (1 s → 60 s cap). Subscriptions are re-established on every successful (re)connect — never in the disconnect path — and use QoS 1.
+- **Bridge status topic + Last Will**: the bridge publishes retained JSON status to `<BaseTopic>/bridge/state` (`{"state":"online","session":…,"version":…}`). The broker's Last Will flips it to `{"state":"offline"}` the moment the bridge dies ungracefully, so external watchdogs see outages without the bridge's cooperation.
+- **Ping timeout**: the world pings ~every 10 s; if pings stop for `PingTimeoutSeconds` the world is marked disconnected (and reconnected automatically when pings resume within the same session).
+- **Drop notices**: inbound MQTT messages over `MaxMessageSizeBytes` trigger a JSON notice on `<BaseTopic>/bridge/dropped` so the producer can detect the misconfiguration.
+
 ## Monitoring
 
 UdonMQTT exposes Prometheus metrics at `http://127.0.0.1:9100/metrics` (configurable via `PrometheusMetricsHost` and `PrometheusMetricsPort`).
 
-Key metrics: `udonmqtt_mqtt_messages_published_total`, `udonmqtt_mqtt_messages_received_total`, `udonmqtt_mqtt_connected`, `udonmqtt_world_connected`, `udonmqtt_window_found`, `udonmqtt_logfile_found`, `udonmqtt_keyboard_strings_sent_total`, `udonmqtt_errors_total`, `udonmqtt_process_uptime_seconds`.
+Key metrics: `udonmqtt_mqtt_messages_published_total`, `udonmqtt_mqtt_messages_received_total`, `udonmqtt_mqtt_connected`, `udonmqtt_world_connected`, `udonmqtt_window_found`, `udonmqtt_logfile_found`, `udonmqtt_keyboard_strings_sent_total`, `udonmqtt_keyboard_queue_depth`, `udonmqtt_world_last_ping_timestamp_seconds`, `udonmqtt_world_badlines_total`, `udonmqtt_commands_rejected_stale_key_total`, `udonmqtt_errors_total`, `udonmqtt_process_uptime_seconds`.
 
 ---
 
@@ -126,8 +133,9 @@ Defaults written on first run:
 | `LogparserIntervalMS` | `50` | Log file poll interval (ms) |
 | `KeyUpdateIntervalMinutes` | `1` | Connection key rotation interval |
 | `KeyGracePeriodMinutes` | `1` | Old key acceptance window |
-| `LogSearchTimeoutSeconds` | `30` | Timeout when searching for log file |
+| `LogSearchTimeoutSeconds` | `30` | Deprecated — no longer used (kept for config-file compatibility) |
 | `MinVrcProcessSeconds` | `20` | Minimum seconds VRChat must have been running before its log is picked up |
+| `PingTimeoutSeconds` | `35` | World marked disconnected when no PING arrives for this long (min 15) |
 | `PrometheusMetricsHost` | `127.0.0.1` | Metrics bind address |
 | `PrometheusMetricsPort` | `9100` | Metrics port |
 | `MaxMessageSizeBytes` | `4096` | Maximum inbound message size (clamped to ≤ 4096 - the world parser's payload gate) |

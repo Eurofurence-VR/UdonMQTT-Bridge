@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using UdonMQTT_Bridge.Services;
 
 namespace UdonMQTT_Bridge.ViewModels
@@ -22,6 +22,7 @@ namespace UdonMQTT_Bridge.ViewModels
                 {
                     StartCommand.RaiseCanExecuteChanged();
                     StopCommand.RaiseCanExecuteChanged();
+                    SaveAndRestartCommand.RaiseCanExecuteChanged();
                 }
             }
         }
@@ -36,26 +37,16 @@ namespace UdonMQTT_Bridge.ViewModels
         // ── Commands ──────────────────────────────────────────────────────────
         public RelayCommand StartCommand { get; }
         public RelayCommand StopCommand { get; }
+        public RelayCommand SaveAndRestartCommand { get; }
 
         public MainViewModel()
         {
             _configService = new ConfigService();
             Settings = new SettingsViewModel(_configService);
             var config = Settings.GetConfig();
-            Debug = new DebugViewModel(new MetricsService(),
-                config.PrometheusMetricsHost, config.PrometheusMetricsPort);
-
-            // Keep Debug endpoint in sync when settings change
-            Settings.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName is nameof(SettingsViewModel.PrometheusMetricsHost)
-                    or nameof(SettingsViewModel.PrometheusMetricsPort))
-                {
-                    Debug.UpdateEndpoint(Settings.PrometheusMetricsHost, Settings.PrometheusMetricsPort);
-                }
-            };
 
             _service = new UdonMQTTService();
+            Debug = new DebugViewModel(() => _service.IsRunning);
 
             // Wire service events
             _service.LogLine += line => Debug.AddLogLine(line);
@@ -74,6 +65,7 @@ namespace UdonMQTT_Bridge.ViewModels
 
             StartCommand = new RelayCommand(Start, () => !IsRunning);
             StopCommand  = new RelayCommand(Stop,  () => IsRunning);
+            SaveAndRestartCommand = new RelayCommand(SaveAndRestart, () => IsRunning);
 
             if (config.AutoStartOnLaunch)
                 Start();
@@ -96,6 +88,14 @@ namespace UdonMQTT_Bridge.ViewModels
         {
             BridgeStatus = "Stopping…";
             Task.Run(_service.Stop); // run off the UI thread so Join doesn't block it
+        }
+
+        private async void SaveAndRestart()
+        {
+            Settings.Save();
+            BridgeStatus = "Restarting…";
+            await Task.Run(_service.Stop);
+            Start();
         }
 
         public void Dispose()

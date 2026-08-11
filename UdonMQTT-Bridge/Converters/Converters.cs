@@ -121,6 +121,62 @@ namespace UdonMQTT_Bridge.Converters
     }
 
     /// <summary>
+    /// Converts a bool to a ✓/✕ glyph so status is not conveyed by color alone
+    /// (red/green dots are indistinguishable for red-green color-blind users).
+    /// </summary>
+    public class BoolToGlyphConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is bool b && b ? "✓" : "✕";
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>
+    /// Returns red for true (stale/problem), accent otherwise. For value displays whose
+    /// health is tracked by a separate bool (e.g. last-PING age).
+    /// </summary>
+    public class BoolToWarnBrushConverter : IValueConverter
+    {
+        private static readonly SolidColorBrush Warn   = new(Color.FromRgb(0xEF, 0x44, 0x44));
+        private static readonly SolidColorBrush Normal = new(Color.FromRgb(0xF1, 0x3C, 0xA3));
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is bool b && b ? Warn : Normal;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>
+    /// Colors a console log line by severity: errors red, warnings amber, debug muted,
+    /// everything else the normal console foreground.
+    /// </summary>
+    public class LogLineBrushConverter : IValueConverter
+    {
+        private static readonly SolidColorBrush ErrorBrush  = new(Color.FromRgb(0xEF, 0x44, 0x44));
+        private static readonly SolidColorBrush WarnBrush   = new(Color.FromRgb(0xFF, 0xD6, 0x33));
+        private static readonly SolidColorBrush DebugBrush  = new(Color.FromRgb(0x5E, 0x71, 0x82));
+        private static readonly SolidColorBrush NormalBrush = new(Color.FromRgb(0xB8, 0xCE, 0xD4));
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (value is not string line) return NormalBrush;
+            if (line.Contains("[ERROR]") || line.Contains("Error") || line.Contains("failed", StringComparison.OrdinalIgnoreCase))
+                return ErrorBrush;
+            if (line.Contains("[WARN]"))
+                return WarnBrush;
+            if (line.Contains("[DEBUG]"))
+                return DebugBrush;
+            return NormalBrush;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>
     /// Returns red when error count > 0, accent purple otherwise.
     /// </summary>
     public class ErrorCountBrushConverter : IValueConverter

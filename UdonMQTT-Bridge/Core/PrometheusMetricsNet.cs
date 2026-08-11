@@ -1,6 +1,7 @@
 ﻿using Prometheus;
 using System;
 using System.Reflection;
+using System.Threading;
 
 namespace UdonMQTT
 {
@@ -111,10 +112,38 @@ namespace UdonMQTT
             "udonmqtt_messages_dropped_oversized_total",
             "Total number of incoming MQTT messages dropped because they exceeded MaxMessageSizeBytes.");
 
+        private static readonly Gauge KeyboardQueueDepth = Metrics.CreateGauge(
+            "udonmqtt_keyboard_queue_depth",
+            "Number of TB2 records currently queued for the keyboard channel across all connections.");
+
+        private static readonly Gauge WorldLastPingTimestampSeconds = Metrics.CreateGauge(
+            "udonmqtt_world_last_ping_timestamp_seconds",
+            "Unix timestamp of the last PING received from the world (0 = never).");
+
+        private static readonly Counter CommandsRejectedStaleKeyTotal = Metrics.CreateCounter(
+            "udonmqtt_commands_rejected_stale_key_total",
+            "Total number of world commands ignored because their connection key was stale or unknown.");
+
         // Simple process uptime gauge (updated on collection)
         private static readonly Gauge ProcessUptimeSeconds = Metrics.CreateGauge(
             "udonmqtt_process_uptime_seconds",
             "Uptime of the UdonMQTT process in seconds.");
+
+        // Plain mirrors of labelled/derived values so the in-process snapshot doesn't
+        // have to re-aggregate label series.
+        private static long badlinesPlainTotal;
+        private static long staleKeyPlainTotal;
+        private static long lastPingUnixSeconds;
+
+        // Registered by KeyboardManager: per-connection pending record counts.
+        private static Func<System.Collections.Generic.Dictionary<int, int>> queueDepthProvider;
+
+        /// <summary>Registers the callback that reports pending keyboard-queue depths
+        /// (per connection). Re-registering on bridge restart replaces the old provider.</summary>
+        public static void SetQueueDepthProvider(Func<System.Collections.Generic.Dictionary<int, int>> provider)
+        {
+            queueDepthProvider = provider;
+        }
 
         /// <summary>
         /// Starts the prometheus-net MetricServer.
@@ -268,6 +297,20 @@ namespace UdonMQTT
         public static void IncrementWorldBadline(string stage)
         {
             WorldBadlinesTotal.WithLabels(string.IsNullOrEmpty(stage) ? "unknown" : stage).Inc();
+            Interlocked.Increment(ref badlinesPlainTotal);
+        }
+
+        public static void IncrementCommandRejectedStaleKey()
+        {
+            CommandsRejectedStaleKeyTotal.Inc();
+            Interlocked.Increment(ref staleKeyPlainTotal);
+        }
+
+        public static void RecordWorldPing()
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            Interlocked.Exchange(ref lastPingUnixSeconds, now);
+            WorldLastPingTimestampSeconds.Set(now);
         }
 
         public static void IncrementLogLinesProcessed()
@@ -299,11 +342,94 @@ namespace UdonMQTT
             {
                 var uptimeSeconds = (DateTime.UtcNow - _processStartTimeUtc).TotalSeconds;
                 ProcessUptimeSeconds.Set(uptimeSeconds);
+
+                var provider = queueDepthProvider;
+                if (provider != null)
+                {
+                    int total = 0;
+                    foreach (var kvp in provider()) total += kvp.Value;
+                    KeyboardQueueDepth.Set(total);
+                }
             }
             catch
             {
                 // Never throw in before-collect callbacks.
             }
+        }
+
+        #endregion
+
+        #region In-process snapshot (GUI)
+
+        /// <summary>Point-in-time copy of all metric values, read directly from the
+        /// in-process registry. The GUI uses this instead of scraping its own HTTP
+        /// endpoint, so a metrics-port conflict can no longer blank the Status tab.</summary>
+        internal sealed class Snapshot
+        {
+            public bool MqttConnected;
+            public bool VrchatStarted;
+            public bool WindowFound;
+            public bool LogfileFound;
+            public bool WorldConnected;
+            public long MqttMessagesPublished;
+            public long MqttMessagesReceived;
+            public long MqttConnectionChanges;
+            public int MqttSubscriptionCount;
+            public long KeyboardStringsSent;
+            public long KeyboardRecordsSent;
+            public long KeyboardCharsDroppedQuota;
+            public long WorldBadlines;
+            public long LogLinesProcessed;
+            public long Errors;
+            public long MessagesDroppedOversized;
+            public long CommandsRejectedStaleKey;
+            public long LastPingUnixSeconds;
+            public double ProcessUptimeSeconds;
+            public System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>> Subscriptions = new();
+            public System.Collections.Generic.Dictionary<int, int> QueueDepths = new();
+        }
+
+        internal static Snapshot GetSnapshot()
+        {
+            var snap = new Snapshot
+            {
+                MqttConnected = MqttConnected.Value >= 1,
+                VrchatStarted = VrchatStarted.Value >= 1,
+                WindowFound = WindowFound.Value >= 1,
+                LogfileFound = LogfileFound.Value >= 1,
+                WorldConnected = WorldConnected.Value >= 1,
+                MqttMessagesPublished = (long)MqttMessagesPublishedTotal.Value,
+                MqttMessagesReceived = (long)MqttMessagesReceivedTotal.Value,
+                MqttConnectionChanges = (long)MqttConnectionChangesTotal.Value,
+                MqttSubscriptionCount = (int)MqttSubscriptions.Value,
+                KeyboardStringsSent = (long)KeyboardStringsSentTotal.Value,
+                KeyboardRecordsSent = (long)KeyboardRecordsSentTotal.Value,
+                KeyboardCharsDroppedQuota = (long)KeyboardCharsDroppedQuotaTotal.Value,
+                WorldBadlines = Interlocked.Read(ref badlinesPlainTotal),
+                LogLinesProcessed = (long)LogLinesProcessedTotal.Value,
+                Errors = (long)ErrorsTotal.Value,
+                MessagesDroppedOversized = (long)MessagesDroppedOversizedTotal.Value,
+                CommandsRejectedStaleKey = Interlocked.Read(ref staleKeyPlainTotal),
+                LastPingUnixSeconds = Interlocked.Read(ref lastPingUnixSeconds),
+                ProcessUptimeSeconds = (DateTime.UtcNow - _processStartTimeUtc).TotalSeconds,
+            };
+
+            lock (subscriptionInfoLock)
+            {
+                foreach (var labels in knownSubscriptionLabels)
+                {
+                    if (int.TryParse(labels[0], out int id))
+                        snap.Subscriptions.Add(new System.Collections.Generic.KeyValuePair<int, string>(id, labels[1]));
+                }
+            }
+
+            var provider = queueDepthProvider;
+            if (provider != null)
+            {
+                try { snap.QueueDepths = provider(); } catch { }
+            }
+
+            return snap;
         }
 
         #endregion

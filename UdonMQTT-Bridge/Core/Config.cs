@@ -30,9 +30,13 @@ namespace UdonMQTT
         public int MaxRecordsPerLine { get; set; }
         public int MaxRecordsPerConnectionPerLine { get; set; }
         public int PerConnectionMinIntervalMs { get; set; }
+        // Deprecated: never consumed by LogParser. Kept so existing config files and CLI
+        // overrides don't break; no longer exposed in the settings UI.
         public int LogSearchTimeoutSeconds { get; set; }
 
         public int MinVrcProcessSeconds { get; set; }
+        // World marked disconnected when no PING arrives for this long (world pings ~every 10 s)
+        public int PingTimeoutSeconds { get; set; }
 
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
@@ -71,6 +75,7 @@ namespace UdonMQTT
                 PerConnectionMinIntervalMs = 700,       // 2 records / 700 ms ≈ 2.86/s per connection, under NetworkCalling relay caps (TTT: 3/s)
                 LogSearchTimeoutSeconds = 30,
                 MinVrcProcessSeconds = 20,
+                PingTimeoutSeconds = 35,                // 3 missed 10 s pings + margin
                 DebugMode = false,
                 AutoStartOnLaunch = false
             };
@@ -254,6 +259,12 @@ namespace UdonMQTT
             if (config.MinVrcProcessSeconds <= 0)
             {
                 config.MinVrcProcessSeconds = defaultConfig.MinVrcProcessSeconds;
+                changed = true;
+            }
+
+            if (config.PingTimeoutSeconds <= 0)
+            {
+                config.PingTimeoutSeconds = defaultConfig.PingTimeoutSeconds;
                 changed = true;
             }
 

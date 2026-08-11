@@ -7,6 +7,8 @@ namespace UdonMQTT_Bridge.Services
     {
         public string ConnectionId { get; set; } = "";
         public string Topic { get; set; } = "";
+        public int Queued { get; set; }
+        public string QueuedDisplay => Queued > 0 ? $"{Queued} queued" : "";
     }
 
     public class MetricsSnapshot
@@ -22,6 +24,11 @@ namespace UdonMQTT_Bridge.Services
         public long MqttConnectionChanges { get; set; }
         public int MqttSubscriptions { get; set; }
         public long KeyboardStringsSent { get; set; }
+        public long KeyboardCharsDroppedQuota { get; set; }
+        public int KeyboardQueueDepth { get; set; }
+        public long WorldBadlines { get; set; }
+        public long CommandsRejectedStaleKey { get; set; }
+        public long LastPingUnixSeconds { get; set; }
         public long LogLinesProcessed { get; set; }
         public long Errors { get; set; }
         public long MessagesDroppedOversized { get; set; }
@@ -32,6 +39,55 @@ namespace UdonMQTT_Bridge.Services
     public class MetricsService
     {
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
+
+        /// <summary>
+        /// Reads the metric values directly from the in-process registry (the bridge
+        /// workers run in this process). Unlike the HTTP scrape, this cannot fail on a
+        /// metrics-port conflict, so the Status tab stays live even when the Prometheus
+        /// listener could not start.
+        /// </summary>
+        public static MetricsSnapshot FromInProcess()
+        {
+            var s = UdonMQTT.PrometheusMetricsNet.GetSnapshot();
+
+            var snap = new MetricsSnapshot
+            {
+                Available = true,
+                MqttConnected = s.MqttConnected,
+                VrchatStarted = s.VrchatStarted,
+                WindowFound = s.WindowFound,
+                LogfileFound = s.LogfileFound,
+                WorldConnected = s.WorldConnected,
+                MqttMessagesPublished = s.MqttMessagesPublished,
+                MqttMessagesReceived = s.MqttMessagesReceived,
+                MqttConnectionChanges = s.MqttConnectionChanges,
+                MqttSubscriptions = s.MqttSubscriptionCount,
+                KeyboardStringsSent = s.KeyboardStringsSent,
+                KeyboardCharsDroppedQuota = s.KeyboardCharsDroppedQuota,
+                WorldBadlines = s.WorldBadlines,
+                CommandsRejectedStaleKey = s.CommandsRejectedStaleKey,
+                LastPingUnixSeconds = s.LastPingUnixSeconds,
+                LogLinesProcessed = s.LogLinesProcessed,
+                Errors = s.Errors,
+                MessagesDroppedOversized = s.MessagesDroppedOversized,
+                ProcessUptimeSeconds = s.ProcessUptimeSeconds,
+            };
+
+            int totalQueued = 0;
+            foreach (var depth in s.QueueDepths.Values) totalQueued += depth;
+            snap.KeyboardQueueDepth = totalQueued;
+
+            foreach (var kvp in s.Subscriptions.OrderBy(k => k.Key))
+            {
+                snap.WorldSubscriptions.Add(new WorldSubscription
+                {
+                    ConnectionId = kvp.Key.ToString(),
+                    Topic = kvp.Value,
+                    Queued = s.QueueDepths.TryGetValue(kvp.Key, out int q) ? q : 0,
+                });
+            }
+            return snap;
+        }
 
         public async Task<MetricsSnapshot> FetchAsync(string host, int port)
         {

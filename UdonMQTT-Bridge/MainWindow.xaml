@@ -112,7 +112,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource RedBrush}"
                                          VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Metrics unavailable — is UdonMQTT running?"
+                                <TextBlock Text="Bridge not running — press Start to bring the status live."
                                            Foreground="{StaticResource RedBrush}" FontSize="11"/>
                             </StackPanel>
                         </Border>
@@ -139,8 +139,9 @@
                             <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToGlyph}}"
+                                                   Foreground="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"
+                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBlock Text="MQTT Broker" FontWeight="SemiBold" FontSize="12"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}"
@@ -150,8 +151,9 @@
                             <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding VrchatStarted, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="{Binding VrchatStarted, Converter={StaticResource BoolToGlyph}}"
+                                                   Foreground="{Binding VrchatStarted, Converter={StaticResource BoolToStatusBrush}}"
+                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBlock Text="VRChat Process" FontWeight="SemiBold" FontSize="12"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding VrchatStarted, Converter={StaticResource BoolToStatusText}, ConverterParameter='Running|Not Running'}"
@@ -161,8 +163,9 @@
                             <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding WindowFound, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="{Binding WindowFound, Converter={StaticResource BoolToGlyph}}"
+                                                   Foreground="{Binding WindowFound, Converter={StaticResource BoolToStatusBrush}}"
+                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBlock Text="VRChat Window" FontWeight="SemiBold" FontSize="12"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding WindowFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"
@@ -172,8 +175,9 @@
                             <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding LogfileFound, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToGlyph}}"
+                                                   Foreground="{Binding LogfileFound, Converter={StaticResource BoolToStatusBrush}}"
+                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBlock Text="VRChat Log File" FontWeight="SemiBold" FontSize="12"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"
@@ -183,8 +187,9 @@
                             <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,6,0"
-                                                 Fill="{Binding WorldConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                        <TextBlock Text="{Binding WorldConnected, Converter={StaticResource BoolToGlyph}}"
+                                                   Foreground="{Binding WorldConnected, Converter={StaticResource BoolToStatusBrush}}"
+                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBlock Text="Udon World" FontWeight="SemiBold" FontSize="12"/>
                                     </StackPanel>
                                     <TextBlock Text="{Binding WorldConnected, Converter={StaticResource BoolToStatusText}, ConverterParameter='Connected|Not Connected'}"
@@ -219,6 +224,7 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="60"/>
                                                     <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="90"/>
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="{Binding ConnectionId}"
                                                            Foreground="{StaticResource MutedBrush}"
@@ -226,6 +232,10 @@
                                                 <TextBlock Grid.Column="1" Text="{Binding Topic}"
                                                            FontFamily="Consolas" FontSize="12"
                                                            TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding QueuedDisplay}"
+                                                           Foreground="{StaticResource WarningBrush}"
+                                                           FontFamily="Consolas" FontSize="12"
+                                                           HorizontalAlignment="Right"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -265,7 +275,7 @@
                                     <TextBlock Text="Log Lines Parsed"       Style="{StaticResource CounterLabel}"/>
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Errors}"
                                                FontSize="17" FontWeight="Bold"
@@ -273,10 +283,44 @@
                                     <TextBlock Text="Errors"                 Style="{StaticResource CounterLabel}"/>
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
                                 <StackPanel>
                                     <TextBlock Text="{Binding MessagesDropped}" Style="{StaticResource CounterValue}"/>
                                     <TextBlock Text="Dropped (Oversized)"    Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6"
+                                    ToolTip="Corrupt keyboard lines reported by the world (BADLINE). Stages: decode / length gate / parse / record cap.">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding WorldBadlines}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{Binding WorldBadlines, Converter={StaticResource ErrorCountBrush}}"/>
+                                    <TextBlock Text="World Badlines"         Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,0,6"
+                                    ToolTip="Characters lost because the Win32 posted-message quota was exhausted.">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding CharsDroppedQuota}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{Binding CharsDroppedQuota, Converter={StaticResource ErrorCountBrush}}"/>
+                                    <TextBlock Text="Quota Drops"            Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0"
+                                    ToolTip="TB2 records currently waiting to be typed into VRChat.">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding QueueDepth}"   Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="Queued Records"         Style="{StaticResource CounterLabel}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0"
+                                    ToolTip="Age of the world's last PING (expected ~every 10 s while a world is connected).">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding LastPingDisplay}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{Binding LastPingStale, Converter={StaticResource BoolToWarnBrush}}"/>
+                                    <TextBlock Text="Last World PING"        Style="{StaticResource CounterLabel}"/>
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
@@ -303,21 +347,50 @@
                             BorderBrush="{StaticResource BorderBrush}"
                             BorderThickness="0,1,0,1"
                             Padding="12,7">
-                        <StackPanel Orientation="Horizontal">
-                            <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}"
-                                      VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <Rectangle Width="1" Height="16" Fill="{StaticResource BorderBrush}"
-                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <Button Content="Clear"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Padding="10,4" FontSize="12"
-                                    Command="{Binding ClearLogCommand}"
-                                    Margin="0,0,14,0"/>
-                            <TextBlock Text="Live console output (also saved to %LOCALAPPDATA%\UdonMQTT\UdonMQTT_*.log)"
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}"
+                                          VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <Rectangle Width="1" Height="16" Fill="{StaticResource BorderBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <Button Content="Clear"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Padding="10,4" FontSize="12"
+                                        Command="{Binding ClearLogCommand}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Copy"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Padding="10,4" FontSize="12"
+                                        Command="{Binding CopyLogCommand}"
+                                        ToolTip="Copy the visible console buffer to the clipboard"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Open Log Folder"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Padding="10,4" FontSize="12"
+                                        Command="{Binding OpenLogFolderCommand}"
+                                        ToolTip="Open %LOCALAPPDATA%\UdonMQTT (rotated UdonMQTT_*.log files)"
+                                        Margin="0,0,14,0"/>
+                                <TextBlock Text="Filter:"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            </StackPanel>
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding LogFilter, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="8,3" FontSize="12" MaxWidth="260"
+                                     HorizontalAlignment="Left" MinWidth="160"
+                                     VerticalAlignment="Center"
+                                     ToolTip="Show only lines containing this text (case-insensitive)"/>
+                            <TextBlock Grid.Column="2"
+                                       Text="Console output is also saved to disk"
                                        Foreground="{StaticResource MutedBrush}"
                                        FontSize="11" FontFamily="Consolas"
                                        VerticalAlignment="Center"/>
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- ── Log lines ── -->
@@ -327,7 +400,7 @@
                                   HorizontalScrollBarVisibility="Auto"
                                   Background="#0C1220">
                         <ItemsControl x:Name="LogItemsControl"
-                                      ItemsSource="{Binding LogLines}"
+                                      ItemsSource="{Binding LogLinesView}"
                                       Padding="12,8"
                                       VirtualizingPanel.IsVirtualizing="True"
                                       VirtualizingPanel.VirtualizationMode="Recycling">
@@ -341,7 +414,7 @@
                                     <TextBlock Text="{Binding}"
                                                FontFamily="Consolas"
                                                FontSize="12"
-                                               Foreground="#B8CED4"
+                                               Foreground="{Binding Converter={StaticResource LogLineBrush}}"
                                                TextWrapping="NoWrap"
                                                Margin="0,1"/>
                                 </DataTemplate>
@@ -428,9 +501,17 @@
                                              Text="{Binding JoinWorldTopic, UpdateSourceTrigger=PropertyChanged}"
                                              />
 
-                                    <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="5"
+                                    <CheckBox Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3"
                                               Content="Auto-start bridge on application launch"
                                               IsChecked="{Binding AutoStartOnLaunch}"/>
+
+                                    <Button Grid.Row="8" Grid.Column="3" Grid.ColumnSpan="2"
+                                            Content="Test Connection"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding TestConnectionCommand}"
+                                            HorizontalAlignment="Right"
+                                            Padding="12,5" FontSize="12"
+                                            ToolTip="Connect to the broker with the current (unsaved) values and report the result — the bridge is not started."/>
                                 </Grid>
                             </GroupBox>
 
@@ -450,37 +531,45 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="8"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
                                     <Label Grid.Row="0" Grid.Column="0" Content="Max Chars / sec" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="1"
                                              Text="{Binding MaxCharsPerSecond, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Token-bucket refill rate (characters per second)"
+                                             ToolTip="Token-bucket refill rate (characters per second). Default: 400"
                                              />
 
                                     <Label Grid.Row="0" Grid.Column="3" Content="Max Burst Chars" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
                                              Text="{Binding MaxBurstChars, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Maximum accumulated burst size in the token bucket"
+                                             ToolTip="Maximum accumulated burst size in the token bucket. Default: 800"
                                              />
 
                                     <Label Grid.Row="2" Grid.Column="0" Content="Min Newline Interval (ms)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding MinNewlineIntervalMs, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Minimum time between newline-terminated messages"
+                                             ToolTip="Minimum time between keyboard lines (line-delimiter pacing). Default: 250"
                                              />
 
                                     <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="4"
                                              Text="{Binding ChunkSize, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Characters sent to the VRChat window per chunk"
+                                             ToolTip="Characters sent to the VRChat window per chunk. Default: 128"
                                              />
 
                                     <Label Grid.Row="4" Grid.Column="0" Content="Max Message Size (bytes)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="4" Grid.Column="1"
                                              Text="{Binding MaxMessageSizeBytes, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="MQTT messages larger than this are silently dropped"
+                                             ToolTip="MQTT messages larger than this are dropped (a notice is published to the bridge/dropped topic). Default: 4096, hard max 4096"
                                              />
+
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5"
+                                               Text="{Binding ThroughputWarning}"
+                                               Foreground="{StaticResource WarningBrush}"
+                                               FontSize="11" TextWrapping="Wrap"
+                                               Visibility="{Binding HasThroughputWarning, Converter={StaticResource BoolToVisibility}}"/>
                                 </Grid>
                             </GroupBox>
 
@@ -526,16 +615,16 @@
                                              ToolTip="Overlap where old and new keys are both accepted"
                                              />
 
-                                    <Label Grid.Row="4" Grid.Column="0" Content="Log Search Timeout (sec)" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="4" Grid.Column="0" Content="World Ping Timeout (sec)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="4" Grid.Column="1"
-                                             Text="{Binding LogSearchTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="How long to wait for the VRChat log file to appear"
+                                             Text="{Binding PingTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="World is marked disconnected when no PING arrives for this long (world pings ~every 10 s). Default: 35, minimum 15"
                                              />
 
                                     <Label Grid.Row="4" Grid.Column="3" Content="Min VRC Process Age (sec)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="4" Grid.Column="4"
                                              Text="{Binding MinVrcProcessSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Minimum seconds VRChat must have been running before its log file is picked up"
+                                             ToolTip="Minimum seconds VRChat must have been running before its log file is picked up. Default: 20"
                                              />
                                 </Grid>
                             </GroupBox>
@@ -613,7 +702,12 @@
                                         Command="{Binding ReloadCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Save"
-                                        Command="{Binding SaveCommand}"/>
+                                        Command="{Binding SaveCommand}"
+                                        Margin="0,0,8,0"/>
+                                <Button Content="Save &amp; Restart"
+                                        Command="{Binding DataContext.SaveAndRestartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Save the settings and restart the bridge so they take effect immediately"/>
                             </StackPanel>
                         </Grid>
                     </Border>

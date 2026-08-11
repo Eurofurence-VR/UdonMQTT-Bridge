@@ -196,6 +196,23 @@ namespace UdonMQTT
                 // fresh connection on cooldown until the app outlives the interval.
                 _lastServedMs[i] = -1_000_000_000;
             }
+
+            // Queue-depth telemetry: metrics/GUI pull pending record counts on demand.
+            // Re-registering on bridge restart replaces the previous instance's provider.
+            PrometheusMetricsNet.SetQueueDepthProvider(GetQueueDepths);
+        }
+
+        /// <summary>Pending record count per connection (only non-empty queues).</summary>
+        public System.Collections.Generic.Dictionary<int, int> GetQueueDepths()
+        {
+            var depths = new System.Collections.Generic.Dictionary<int, int>();
+            var buffers = messageBuffer; // Reset() swaps queue instances, not the array — but read once anyway
+            for (int i = 0; i < MAX_ACTIVE_CONNECTIONS; i++)
+            {
+                int count = buffers[i]?.Count ?? 0;
+                if (count > 0) depths[i] = count;
+            }
+            return depths;
         }
 
         // ── TB2 record framing (len = UTF-16 code units, matching the world parser
