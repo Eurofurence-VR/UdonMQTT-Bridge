@@ -34,6 +34,7 @@ namespace UdonMQTT
         private string logFolder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "Low\\VRChat\\VRChat";
         private volatile bool logFound = false;
         private FileSystemWatcher logWatcher = null;
+        private bool windowWasFound = false;
 
         // Configurable intervals
         private TimeSpan keyUpdateInterval; // How often to rotate
@@ -42,6 +43,17 @@ namespace UdonMQTT
         // Tracking for periodic key updates
         DateTime nextKeyUpdateTime = DateTime.MinValue;
         DateTime oldKeyExpiryTime = DateTime.MinValue;
+
+        // Ping timeout tracking: ONLINE used to latch world_connected forever (RESET is
+        // only sent on a clean world change) — a VRChat crash or wedged world logic left
+        // the state stale. The world pings ~every 10 s while its logic runs.
+        private readonly TimeSpan pingTimeout;
+        private DateTime lastPingTime = DateTime.MinValue;
+        private bool worldOnline = false;
+        private bool onlineSeenThisSession = false;
+
+        // Rate limit for stale-key warnings (they can arrive in bursts)
+        private DateTime lastStaleKeyWarn = DateTime.MinValue;
 
         bool debugMode;
 
@@ -53,6 +65,7 @@ namespace UdonMQTT
             minVrcProcessSeconds = _config.MinVrcProcessSeconds;
             keyUpdateInterval = TimeSpan.FromMinutes(_config.KeyUpdateIntervalMinutes);
             keyGracePeriod = TimeSpan.FromMinutes(_config.KeyGracePeriodMinutes);
+            pingTimeout = TimeSpan.FromSeconds(_config.PingTimeoutSeconds);
             debugMode = _config.DebugMode;
 
             GenerateConnectionKey(); // Initial connection key
@@ -87,8 +100,20 @@ namespace UdonMQTT
                         break;
                     }
                     // Check if VRChat window is found, if not, we consider the log lost
-                    if (!keyboardManager.WindowFound)
+                    bool windowFound = keyboardManager.WindowFound;
+                    if (!windowFound)
+                    {
                         logFound = false;
+                        if (windowWasFound)
+                        {
+                            // VRChat exited or crashed — that world session can never come
+                            // back, so drop its subscriptions now instead of consuming
+                            // broker messages for a dead session until the next RESET.
+                            Console.WriteLine("VRChat window lost — clearing world state and subscriptions.");
+                            ClearWorldState();
+                        }
+                    }
+                    windowWasFound = windowFound;
 
                     // Check for new log file and VRChat processes if we don't have one yet
                     if (!logFound)
@@ -196,6 +221,17 @@ namespace UdonMQTT
                     if (oldConnectionKey != null && DateTime.Now >= oldKeyExpiryTime)
                     {
                         oldConnectionKey = null;
+                    }
+
+                    // Ping timeout: pings stopped → the world session is gone (VRChat
+                    // crash, player left, logic wedged). Without this the ONLINE state
+                    // stays latched and the bridge types into a dead accumulator forever.
+                    if (worldOnline && lastPingTime != DateTime.MinValue &&
+                        DateTime.Now - lastPingTime > pingTimeout)
+                    {
+                        Console.WriteLine($"[WARN] No PING from world for {pingTimeout.TotalSeconds:F0}s — marking world disconnected.");
+                        worldOnline = false;
+                        PrometheusMetricsNet.SetWorldConnected(false);
                     }
 
                     if (logFound && currentLog.Length > previousFileLength)
@@ -347,6 +383,21 @@ namespace UdonMQTT
                             // (d = decode, l = length gate, p = parse, r = record cap)
                             Badline(args.Length > 1 ? args[1] : "unknown");
                             break;
+                        default:
+                            // Keyed command shape but neither the current key, the grace-period
+                            // old key, nor a status command: a stale key (lost key line /
+                            // expired grace) or a stale world session. Silent drops here
+                            // masked real outages in the past — count and (rate-limited) warn.
+                            if (args.Length >= 2)
+                            {
+                                PrometheusMetricsNet.IncrementCommandRejectedStaleKey();
+                                if (DateTime.Now - lastStaleKeyWarn > TimeSpan.FromSeconds(10))
+                                {
+                                    lastStaleKeyWarn = DateTime.Now;
+                                    Console.WriteLine($"[WARN] Ignoring world command '{args[1]}' with stale/unknown connection key — the world should recover on the next PONG key delivery.");
+                                }
+                            }
+                            break;
                     }
                 }
                 PrometheusMetricsNet.IncrementLogLinesProcessed();
@@ -355,6 +406,9 @@ namespace UdonMQTT
         void Online()
         {
             Console.WriteLine("World sent ONLINE status. We are now online.");
+            worldOnline = true;
+            onlineSeenThisSession = true;
+            if (lastPingTime == DateTime.MinValue) lastPingTime = DateTime.Now;
             PrometheusMetricsNet.SetWorldConnected(true);
             if (mqttManager.SubscriptionCount == 0)
             {
@@ -370,6 +424,15 @@ namespace UdonMQTT
         {
             // This should only be called once on world change
             Console.WriteLine("World send reset. Clearing connections.");
+            ClearWorldState();
+        }
+        // After this the world needs a rejoin/reload to work again (it never re-SUBs
+        // on its own) — only call it when the current session is gone for good.
+        void ClearWorldState()
+        {
+            worldOnline = false;
+            onlineSeenThisSession = false;
+            lastPingTime = DateTime.MinValue;
             PrometheusMetricsNet.SetWorldConnected(false);
             keyboardManager.Reset();
             mqttManager.Reset();
@@ -378,6 +441,18 @@ namespace UdonMQTT
         void Ping()
         {
             // PING messages are sent from Udon to signal that the logic is still running.
+            lastPingTime = DateTime.Now;
+            PrometheusMetricsNet.RecordWorldPing();
+
+            if (!worldOnline && onlineSeenThisSession)
+            {
+                // Pings resumed after a ping-timeout without a fresh handshake — same
+                // world session (no RESET/ONLINE), so restore the connected state.
+                Console.WriteLine("PING resumed from world — marking world connected again.");
+                worldOnline = true;
+                PrometheusMetricsNet.SetWorldConnected(true);
+            }
+
             if (!firstPingReceived)
             {
                 Console.WriteLine("First PING received from World. Sending PONG, we should be online soon.");

@@ -13,6 +13,9 @@
         <conv:BoolToVisibilityConverter    x:Key="BoolToVisibility"/>
         <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <conv:UptimeConverter              x:Key="UptimeConverter"/>
+        <conv:BoolToGlyphConverter         x:Key="BoolToGlyph"/>
+        <conv:BoolToWarnBrushConverter     x:Key="BoolToWarnBrush"/>
+        <conv:LogLineBrushConverter        x:Key="LogLineBrush"/>
 
         <!-- ── Color Palette (Eurofurence 30) ────────────────────────────── -->
         <SolidColorBrush x:Key="BgBrush"        Color="#1A2039"/>

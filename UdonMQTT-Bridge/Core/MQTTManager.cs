@@ -4,8 +4,10 @@ using System;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace UdonMQTT
@@ -19,48 +21,39 @@ namespace UdonMQTT
         public int SubscriptionCount => mqttSubscriptions.Count;
         private string baseTopic;
         private string joinWorldTopic;
+        private string bridgeStateTopic;
+        private string bridgeDroppedTopic;
         private int maxMessageSizeBytes;
         private bool debugMode;
+
+        // Reconnect handling: ONE loop at a time (failed ConnectAsync re-fires
+        // DisconnectedAsync — without the guard that recursion multiplies handlers,
+        // which produced an ~88 lines/s log storm during the 2026-07-31 broker outage).
+        private int reconnectActive;
+        private volatile bool stopping;
+        private bool hadConnected;
+        private const int ReconnectBaseDelayMs = 1_000;
+        private const int ReconnectMaxDelayMs = 60_000;
+
+        private static readonly string BridgeVersion =
+            Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown";
+        private readonly string sessionId = Guid.NewGuid().ToString("N").Substring(0, 8);
 
         public MQTTManager(KeyboardManager _keyboardManager, Config _config)
         {
             keyboardManager = _keyboardManager;
             baseTopic = _config.BaseTopic;
             joinWorldTopic = _config.JoinWorldTopic;
+            bridgeStateTopic = baseTopic + "/bridge/state";
+            bridgeDroppedTopic = baseTopic + "/bridge/dropped";
             maxMessageSizeBytes = _config.MaxMessageSizeBytes;
             debugMode = _config.DebugMode;
 
             var factory = new MqttClientFactory();
             mqttClient = factory.CreateMqttClient();
+            mqttOptions = BuildClientOptions(_config);
 
-            var optionsBuilder = new MqttClientOptionsBuilder()
-                .WithTcpServer(_config.BrokerAddress, _config.Port)
-                .WithCredentials(_config.Username, _config.Password)
-                .WithCleanSession();
-
-            if (_config.UseTLS)
-            {
-                optionsBuilder = optionsBuilder.WithTlsOptions(tls =>
-                {
-                    tls.UseTls(true);
-                    if (_config.AllowUntrustedCert)
-                        tls.WithAllowUntrustedCertificates(true);
-
-                    if (_config.IgnoreCertErrors) { 
-                        tls.WithIgnoreCertificateChainErrors(true);
-                        tls.WithIgnoreCertificateRevocationErrors(true);
-                    }
-                });
-            }
-
-            mqttOptions = optionsBuilder.Build();
-
-            mqttClient.ConnectedAsync += e =>
-            {
-                Console.WriteLine("Connected to MQTT broker.");
-                PrometheusMetricsNet.SetMqttConnected(true);
-                return Task.CompletedTask;
-            };
+            mqttClient.ConnectedAsync += OnConnectedAsync;
 
             mqttClient.ApplicationMessageReceivedAsync += async e =>
             {
@@ -79,43 +72,202 @@ namespace UdonMQTT
                 PrometheusMetricsNet.IncrementMqttMessagesReceived();
             };
 
-            mqttClient.DisconnectedAsync += async e =>
+            mqttClient.DisconnectedAsync += e =>
             {
-                Console.WriteLine("Disconnected from MQTT broker. Retrying");
-                await TryConnect();
-                if (mqttClient.IsConnected)
+                PrometheusMetricsNet.SetMqttConnected(false);
+                if (stopping) return Task.CompletedTask;
+
+                // Log only the initial drop — every failed reconnect attempt fires this
+                // event again, and those are already narrated by the backoff loop.
+                if (Volatile.Read(ref reconnectActive) == 0)
                 {
-                    Console.WriteLine("Reconnected to MQTT broker.");
-                    PrometheusMetricsNet.SetMqttConnected(true);
-                    foreach (var subscription in mqttSubscriptions)
-                    {
-                        Console.WriteLine("Resubscribing to topic: " + subscription.Value);
-                        SubscribeGranted(await mqttClient.SubscribeAsync(subscription.Value), subscription.Value);
-                    }
-                }
-                else
-                {
-                    Console.WriteLine("Reconnection failed.");
-                    PrometheusMetricsNet.SetMqttConnected(false);
+                    Console.WriteLine($"Disconnected from MQTT broker ({e.Reason}). Reconnecting with backoff.");
                     PrometheusMetricsNet.IncrementError();
                 }
+                _ = Task.Run(ReconnectLoop);
+                return Task.CompletedTask;
             };
         }
 
-        public async void Connect()
+        /// <summary>Builds the client options for the given config. Shared with the
+        /// settings UI's Test Connection so both always use identical TLS/auth logic.</summary>
+        public static MqttClientOptions BuildClientOptions(Config _config)
         {
-            await TryConnect();
+            var optionsBuilder = new MqttClientOptionsBuilder()
+                .WithTcpServer(_config.BrokerAddress, _config.Port)
+                .WithCredentials(_config.Username, _config.Password)
+                .WithCleanSession()
+                // Last Will: the broker retains "offline" the moment the bridge dies
+                // ungracefully — external watchdogs no longer need the bridge's cooperation.
+                .WithWillTopic(_config.BaseTopic + "/bridge/state")
+                .WithWillPayload(JsonSerializer.Serialize(new { state = "offline" }))
+                .WithWillRetain(true)
+                .WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
+
+            if (_config.UseTLS)
+            {
+                optionsBuilder = optionsBuilder.WithTlsOptions(tls =>
+                {
+                    tls.UseTls(true);
+                    if (_config.AllowUntrustedCert)
+                        tls.WithAllowUntrustedCertificates(true);
+
+                    if (_config.IgnoreCertErrors) {
+                        tls.WithIgnoreCertificateChainErrors(true);
+                        tls.WithIgnoreCertificateRevocationErrors(true);
+                    }
+                });
+            }
+
+            return optionsBuilder.Build();
         }
 
-        private async Task TryConnect()
+        private async Task OnConnectedAsync(MqttClientConnectedEventArgs e)
         {
             try
             {
-                await mqttClient.ConnectAsync(mqttOptions);
+                if (stopping)
+                {
+                    // A connect attempt raced Stop() and won — don't publish a stale
+                    // retained "online" from a dead manager; just tear down again.
+                    await mqttClient.DisconnectAsync();
+                    return;
+                }
+
+                Console.WriteLine(hadConnected ? "Reconnected to MQTT broker." : "Connected to MQTT broker.");
+                PrometheusMetricsNet.SetMqttConnected(true);
+                if (hadConnected) PrometheusMetricsNet.IncrementMqttConnectionChange();
+                hadConnected = true;
+
+                // Re-establish every world subscription broker-side. This runs on the
+                // connect path (not the disconnect path) so "connected but the broker has
+                // no subscriptions" can no longer happen — CleanSession drops them on
+                // every disconnect.
+                foreach (var subscription in mqttSubscriptions.ToArray())
+                {
+                    Console.WriteLine("Subscribing broker-side to topic: " + subscription.Value);
+                    var result = await SubscribeQos1(subscription.Value);
+                    if (!SubscribeGranted(result, subscription.Value))
+                    {
+                        mqttSubscriptions.TryRemove(subscription.Key, out _);
+                        PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
+                        PrometheusMetricsNet.DecrementMqttSubscriptions();
+                    }
+                }
+
+                await PublishBridgeState("online");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"MQTT connection failed: {ex.Message}");
+                Console.WriteLine($"Error during post-connect setup: {ex.Message}");
+                PrometheusMetricsNet.IncrementError();
+            }
+        }
+
+        public void Connect()
+        {
+            stopping = false;
+            _ = Task.Run(ReconnectLoop);
+        }
+
+        private async Task ReconnectLoop()
+        {
+            if (Interlocked.Exchange(ref reconnectActive, 1) == 1)
+                return; // single-flight: a loop is already driving reconnection
+
+            try
+            {
+                int delayMs = ReconnectBaseDelayMs;
+                while (!stopping && !mqttClient.IsConnected)
+                {
+                    try
+                    {
+                        await mqttClient.ConnectAsync(mqttOptions);
+                        break; // OnConnectedAsync takes over
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"MQTT connect failed: {ex.Message} — retrying in {delayMs / 1000.0:F0}s.");
+                    }
+
+                    // Exponential backoff with jitter, capped at 60 s
+                    int jitter = Random.Shared.Next(0, delayMs / 4 + 1);
+                    await Task.Delay(delayMs + jitter);
+                    delayMs = Math.Min(delayMs * 2, ReconnectMaxDelayMs);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref reconnectActive, 0);
+            }
+
+            // Closing race: a disconnect that fired while the guard was still held was
+            // absorbed as a no-op — re-check so that drop is not missed.
+            if (!stopping && !mqttClient.IsConnected)
+                _ = Task.Run(ReconnectLoop);
+        }
+
+        private Task<MqttClientSubscribeResult> SubscribeQos1(string topic)
+        {
+            // QoS 1: with QoS 0 (the SubscribeAsync(topic) default) inbound messages can
+            // be dropped silently even while connected.
+            var options = new MqttClientSubscribeOptionsBuilder()
+                .WithTopicFilter(topic, MqttQualityOfServiceLevel.AtLeastOnce)
+                .Build();
+            return mqttClient.SubscribeAsync(options);
+        }
+
+        private async Task PublishBridgeState(string state)
+        {
+            try
+            {
+                var payload = JsonSerializer.Serialize(new
+                {
+                    state,
+                    session = sessionId,
+                    version = BridgeVersion,
+                    timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                });
+                var msg = new MqttApplicationMessageBuilder()
+                    .WithTopic(bridgeStateTopic)
+                    .WithPayload(payload)
+                    .WithRetainFlag(true)
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                    .Build();
+                await mqttClient.PublishAsync(msg);
+                PrometheusMetricsNet.IncrementMqttMessagesPublished();
+                if (debugMode) Console.WriteLine($"[DEBUG] Published bridge state '{state}' to {bridgeStateTopic}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to publish bridge state: {ex.Message}");
+                PrometheusMetricsNet.IncrementError();
+            }
+        }
+
+        private async Task PublishDropNotice(string droppedTopic, int size)
+        {
+            try
+            {
+                var payload = JsonSerializer.Serialize(new
+                {
+                    topic = droppedTopic,
+                    size,
+                    limit = maxMessageSizeBytes,
+                    reason = "oversized",
+                    timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                });
+                var msg = new MqttApplicationMessageBuilder()
+                    .WithTopic(bridgeDroppedTopic)
+                    .WithPayload(payload)
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                    .Build();
+                await mqttClient.PublishAsync(msg);
+                PrometheusMetricsNet.IncrementMqttMessagesPublished();
+            }
+            catch (Exception ex)
+            {
+                if (debugMode) Console.WriteLine($"[DEBUG] Failed to publish drop notice: {ex.Message}");
             }
         }
 
@@ -155,6 +307,9 @@ namespace UdonMQTT
             {
                 Console.WriteLine($"[WARN] Dropping oversized message on topic '{topic}': {payload.Length} bytes exceeds limit of {maxMessageSizeBytes} bytes.");
                 PrometheusMetricsNet.IncrementMessagesDroppedOversized();
+                // Tell the producer side — a local WARN is invisible to whoever
+                // misconfigured their payload size.
+                await PublishDropNotice(topic, payload.Length);
                 return;
             }
 
@@ -177,8 +332,15 @@ namespace UdonMQTT
 
         public async void Disconnect()
         {
+            stopping = true;
             try
             {
+                if (mqttClient.IsConnected)
+                {
+                    // Graceful counterpart of the LWT — a clean stop must not leave a
+                    // stale retained "online".
+                    await PublishBridgeState("offline");
+                }
                 await mqttClient.DisconnectAsync();
             }
             catch (Exception ex)
@@ -273,7 +435,7 @@ namespace UdonMQTT
                                 await mqttClient.UnsubscribeAsync(existingTopic);
                             }
                         }
-                        var result = await mqttClient.SubscribeAsync(topic);
+                        var result = await SubscribeQos1(topic);
                         if (!SubscribeGranted(result, topic))
                         {
                             PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
@@ -349,7 +511,7 @@ namespace UdonMQTT
 
                 if (topic.StartsWith(baseTopic) && !topic.StartsWith(baseTopic + "/bridge") && IsValidMqttTopicFilter(topic))
                 {
-                    var result = await mqttClient.SubscribeAsync(topic);
+                    var result = await SubscribeQos1(topic);
                     if (!SubscribeGranted(result, topic))
                     {
                         PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);

@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Data;
 using System.Windows.Threading;
 using UdonMQTT_Bridge.Services;
 
@@ -7,11 +10,13 @@ namespace UdonMQTT_Bridge.ViewModels
 {
     public class DebugViewModel : ViewModelBase, IDisposable
     {
-        private readonly MetricsService _metricsService;
+        private readonly Func<bool> _isBridgeRunning;
         private readonly DispatcherTimer _timer;
-        private string _metricsHost;
-        private int _metricsPort;
         private const int MaxLogLines = 500;
+
+        // Last-PING staleness threshold for the UI highlight only — the engine-side
+        // disconnect decision uses Config.PingTimeoutSeconds.
+        private const int LastPingStaleSeconds = 35;
 
         // ── Availability ──────────────────────────────────────────────────────
         private bool _metricsAvailable;
@@ -62,6 +67,21 @@ namespace UdonMQTT_Bridge.ViewModels
         private long _dropped;
         public long MessagesDropped { get => _dropped; private set => SetField(ref _dropped, value); }
 
+        private long _worldBadlines;
+        public long WorldBadlines { get => _worldBadlines; private set => SetField(ref _worldBadlines, value); }
+
+        private long _charsDroppedQuota;
+        public long CharsDroppedQuota { get => _charsDroppedQuota; private set => SetField(ref _charsDroppedQuota, value); }
+
+        private int _queueDepth;
+        public int QueueDepth { get => _queueDepth; private set => SetField(ref _queueDepth, value); }
+
+        private string _lastPingDisplay = "—";
+        public string LastPingDisplay { get => _lastPingDisplay; private set => SetField(ref _lastPingDisplay, value); }
+
+        private bool _lastPingStale;
+        public bool LastPingStale { get => _lastPingStale; private set => SetField(ref _lastPingStale, value); }
+
         private double _uptimeSeconds;
         public double UptimeSeconds { get => _uptimeSeconds; private set => SetField(ref _uptimeSeconds, value); }
 
@@ -74,6 +94,18 @@ namespace UdonMQTT_Bridge.ViewModels
 
         // ── Log ───────────────────────────────────────────────────────────────
         public ObservableCollection<string> LogLines { get; } = new();
+        public ICollectionView LogLinesView { get; }
+
+        private string _logFilter = "";
+        public string LogFilter
+        {
+            get => _logFilter;
+            set
+            {
+                if (SetField(ref _logFilter, value))
+                    LogLinesView.Refresh();
+            }
+        }
 
         private bool _autoScroll = true;
         public bool AutoScroll { get => _autoScroll; set => SetField(ref _autoScroll, value); }
@@ -81,22 +113,29 @@ namespace UdonMQTT_Bridge.ViewModels
         // ── Commands ──────────────────────────────────────────────────────────
         public RelayCommand ClearLogCommand { get; }
         public RelayCommand RefreshNowCommand { get; }
+        public RelayCommand CopyLogCommand { get; }
+        public RelayCommand OpenLogFolderCommand { get; }
 
-        public DebugViewModel(MetricsService metricsService, string metricsHost, int metricsPort)
+        public DebugViewModel(Func<bool> isBridgeRunning)
         {
-            _metricsService = metricsService;
-            _metricsHost = metricsHost;
-            _metricsPort = metricsPort;
+            _isBridgeRunning = isBridgeRunning;
+
+            LogLinesView = CollectionViewSource.GetDefaultView(LogLines);
+            LogLinesView.Filter = o =>
+                string.IsNullOrEmpty(_logFilter) ||
+                (o as string)?.Contains(_logFilter, StringComparison.OrdinalIgnoreCase) == true;
 
             _timer = new DispatcherTimer(DispatcherPriority.Background)
             {
                 Interval = TimeSpan.FromSeconds(2)
             };
-            _timer.Tick += async (_, _) => await RefreshMetricsAsync();
+            _timer.Tick += (_, _) => RefreshMetrics();
             _timer.Start();
 
             ClearLogCommand = new RelayCommand(() => LogLines.Clear());
-            RefreshNowCommand = new RelayCommand(async () => await RefreshMetricsAsync());
+            RefreshNowCommand = new RelayCommand(RefreshMetrics);
+            CopyLogCommand = new RelayCommand(CopyLog);
+            OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
         }
 
         /// <summary>Called by MainViewModel when the bridge emits a console line.</summary>
@@ -110,48 +149,82 @@ namespace UdonMQTT_Bridge.ViewModels
             });
         }
 
-        /// <summary>Updates the Prometheus endpoint when settings are saved.</summary>
-        public void UpdateEndpoint(string host, int port)
+        private void CopyLog()
         {
-            _metricsHost = host;
-            _metricsPort = port;
+            try
+            {
+                Clipboard.SetText(string.Join(Environment.NewLine, LogLines));
+            }
+            catch { /* clipboard can be locked by another process; non-fatal */ }
         }
 
-        private async Task RefreshMetricsAsync()
+        private void OpenLogFolder()
         {
-            var snap = await _metricsService.FetchAsync(_metricsHost, _metricsPort).ConfigureAwait(false);
-
-            Application.Current.Dispatcher.Invoke(() =>
+            try
             {
-                MetricsAvailable = snap.Available;
-                if (!snap.Available) return;
-
-                MqttConnected = snap.MqttConnected;
-                VrchatStarted = snap.VrchatStarted;
-                WindowFound = snap.WindowFound;
-                LogfileFound = snap.LogfileFound;
-                WorldConnected = snap.WorldConnected;
-                MessagesPublished = snap.MqttMessagesPublished;
-                MessagesReceived = snap.MqttMessagesReceived;
-                ConnectionChanges = snap.MqttConnectionChanges;
-                Subscriptions = snap.MqttSubscriptions;
-                KeyboardStringsSent = snap.KeyboardStringsSent;
-                LogLinesProcessed = snap.LogLinesProcessed;
-                Errors = snap.Errors;
-                MessagesDropped = snap.MessagesDroppedOversized;
-                UptimeSeconds = snap.ProcessUptimeSeconds;
-
-                // Only rebuild the subscription list when it actually changed (avoids flicker)
-                string fingerprint = string.Join("\n", snap.WorldSubscriptions.Select(s => s.ConnectionId + "\t" + s.Topic));
-                if (fingerprint != _worldSubscriptionsFingerprint)
+                Process.Start(new ProcessStartInfo
                 {
-                    _worldSubscriptionsFingerprint = fingerprint;
-                    WorldSubscriptions.Clear();
-                    foreach (var s in snap.WorldSubscriptions)
-                        WorldSubscriptions.Add(s);
-                    HasSubscriptions = WorldSubscriptions.Count > 0;
-                }
-            });
+                    FileName = ConfigService.DataDir,
+                    UseShellExecute = true
+                });
+            }
+            catch { /* non-fatal */ }
+        }
+
+        private void RefreshMetrics()
+        {
+            // In-process read: the bridge workers run in this process, so there is no
+            // reason to scrape our own HTTP endpoint (which goes dark on a port
+            // conflict even though the bridge itself is fine).
+            var snap = _isBridgeRunning()
+                ? MetricsService.FromInProcess()
+                : new MetricsSnapshot { Available = false };
+
+            MetricsAvailable = snap.Available;
+            if (!snap.Available) return;
+
+            MqttConnected = snap.MqttConnected;
+            VrchatStarted = snap.VrchatStarted;
+            WindowFound = snap.WindowFound;
+            LogfileFound = snap.LogfileFound;
+            WorldConnected = snap.WorldConnected;
+            MessagesPublished = snap.MqttMessagesPublished;
+            MessagesReceived = snap.MqttMessagesReceived;
+            ConnectionChanges = snap.MqttConnectionChanges;
+            Subscriptions = snap.MqttSubscriptions;
+            KeyboardStringsSent = snap.KeyboardStringsSent;
+            LogLinesProcessed = snap.LogLinesProcessed;
+            Errors = snap.Errors;
+            MessagesDropped = snap.MessagesDroppedOversized;
+            WorldBadlines = snap.WorldBadlines;
+            CharsDroppedQuota = snap.KeyboardCharsDroppedQuota;
+            QueueDepth = snap.KeyboardQueueDepth;
+            UptimeSeconds = snap.ProcessUptimeSeconds;
+
+            if (snap.LastPingUnixSeconds > 0)
+            {
+                long age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - snap.LastPingUnixSeconds;
+                if (age < 0) age = 0;
+                LastPingDisplay = age < 120 ? $"{age} s ago" : $"{age / 60} min ago";
+                LastPingStale = age > LastPingStaleSeconds;
+            }
+            else
+            {
+                LastPingDisplay = "—";
+                LastPingStale = false;
+            }
+
+            // Only rebuild the subscription list when it actually changed (avoids flicker)
+            string fingerprint = string.Join("\n",
+                snap.WorldSubscriptions.Select(s => s.ConnectionId + "\t" + s.Topic + "\t" + s.Queued));
+            if (fingerprint != _worldSubscriptionsFingerprint)
+            {
+                _worldSubscriptionsFingerprint = fingerprint;
+                WorldSubscriptions.Clear();
+                foreach (var s in snap.WorldSubscriptions)
+                    WorldSubscriptions.Add(s);
+                HasSubscriptions = WorldSubscriptions.Count > 0;
+            }
         }
 
         public void Dispose() => _timer.Stop();
