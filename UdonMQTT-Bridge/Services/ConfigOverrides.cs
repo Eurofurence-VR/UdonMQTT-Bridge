@@ -51,6 +51,8 @@ namespace UdonMQTT_Bridge.Services
         public static ConfigProp? Resolve(string cliKey)
         {
             string norm = Normalize(cliKey);
+            // Pre-rename alias: existing scripts may still pass --min-newline-interval-ms.
+            if (norm == "minnewlineintervalms") norm = "minlineintervalms";
             foreach (var p in Schema)
                 if (Normalize(p.Name) == norm) return p;
             return null;

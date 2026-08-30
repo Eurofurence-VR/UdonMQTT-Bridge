@@ -86,10 +86,10 @@ namespace UdonMQTT_Bridge.ViewModels
             get => _config.MaxCharsPerSecond;
             set { _config.MaxCharsPerSecond = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
         }
-        public int MinNewlineIntervalMs
+        public int MinLineIntervalMs
         {
-            get => _config.MinNewlineIntervalMs;
-            set { _config.MinNewlineIntervalMs = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
+            get => _config.MinLineIntervalMs;
+            set { _config.MinLineIntervalMs = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
         }
         public int MaxBurstChars
         {
@@ -173,7 +173,7 @@ namespace UdonMQTT_Bridge.ViewModels
         private double WorstLineSeconds =>
             MaxCharsPerSecond < 1
                 ? double.PositiveInfinity
-                : (MaxMessageSizeBytes + 11) * 4.0 / 3.0 / MaxCharsPerSecond + MinNewlineIntervalMs / 1000.0;
+                : (MaxMessageSizeBytes + 11) * 4.0 / 3.0 / MaxCharsPerSecond + MinLineIntervalMs / 1000.0;
 
         public bool HasThroughputWarning => WorstLineSeconds > 12.0;
         public string ThroughputWarning =>

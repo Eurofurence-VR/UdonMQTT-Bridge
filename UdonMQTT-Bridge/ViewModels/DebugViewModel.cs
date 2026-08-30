@@ -214,9 +214,11 @@ namespace UdonMQTT_Bridge.ViewModels
                 LastPingStale = false;
             }
 
-            // Only rebuild the subscription list when it actually changed (avoids flicker)
+            // Rebuild rows only when the subscription membership changed; counter
+            // columns update in place via the rows' change notifications, so the
+            // table doesn't churn on every tick.
             string fingerprint = string.Join("\n",
-                snap.WorldSubscriptions.Select(s => s.ConnectionId + "\t" + s.Topic + "\t" + s.Queued));
+                snap.WorldSubscriptions.Select(s => s.ConnectionId + "\t" + s.Topic));
             if (fingerprint != _worldSubscriptionsFingerprint)
             {
                 _worldSubscriptionsFingerprint = fingerprint;
@@ -224,6 +226,16 @@ namespace UdonMQTT_Bridge.ViewModels
                 foreach (var s in snap.WorldSubscriptions)
                     WorldSubscriptions.Add(s);
                 HasSubscriptions = WorldSubscriptions.Count > 0;
+            }
+            else
+            {
+                // Same membership in the same order (both sides sort by connection ID).
+                for (int i = 0; i < WorldSubscriptions.Count; i++)
+                {
+                    WorldSubscriptions[i].Queued = snap.WorldSubscriptions[i].Queued;
+                    WorldSubscriptions[i].Messages = snap.WorldSubscriptions[i].Messages;
+                    WorldSubscriptions[i].Bytes = snap.WorldSubscriptions[i].Bytes;
+                }
             }
         }
 

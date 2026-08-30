@@ -23,7 +23,7 @@ namespace UdonMQTT
         public string PrometheusMetricsHost { get; set; }
         public int PrometheusMetricsPort { get; set; }
         public int MaxCharsPerSecond { get; set; }
-        public int MinNewlineIntervalMs { get; set; }
+        public int MinLineIntervalMs { get; set; }
         public int MaxBurstChars { get; set; }
         public int MaxMessageSizeBytes { get; set; }
         public int MaxBatchContainerBytes { get; set; }
@@ -65,11 +65,11 @@ namespace UdonMQTT
                 KeyGracePeriodMinutes = 1,
                 PrometheusMetricsHost = "127.0.0.1",
                 PrometheusMetricsPort = 9100,
-                MaxCharsPerSecond = 400,
-                MinNewlineIntervalMs = 250,             // line-delimiter ('|') pacing — no Enter presses since TB2, purely a dispatch-rate knob
-                MaxBurstChars = 800,
+                MaxCharsPerSecond = 800,
+                MinLineIntervalMs = 100,                // '|' line-delimiter pacing — batching window and world-side line-decode rate bound
+                MaxBurstChars = 1600,
                 MaxMessageSizeBytes = 4096,
-                MaxBatchContainerBytes = 600,           // 800 base64 chars = one full burst per line
+                MaxBatchContainerBytes = 1200,          // 1600 base64 chars = one full burst per line
                 MaxRecordsPerLine = 16,
                 MaxRecordsPerConnectionPerLine = 2,
                 PerConnectionMinIntervalMs = 700,       // 2 records / 700 ms ≈ 2.86/s per connection, under NetworkCalling relay caps (TTT: 3/s)
@@ -203,9 +203,28 @@ namespace UdonMQTT
                 changed = true;
             }
 
-            if (config.MinNewlineIntervalMs <= 0)
+            // Pre-rename config files store this value as "MinNewlineIntervalMs";
+            // honor it so a user-set value survives the rename (the re-save below
+            // writes the new key).
+            if (config.MinLineIntervalMs <= 0 && rawDoc != null
+                && rawDoc.RootElement.TryGetProperty("MinNewlineIntervalMs", out var legacyLineInterval))
             {
-                config.MinNewlineIntervalMs = defaultConfig.MinNewlineIntervalMs;
+                if (legacyLineInterval.ValueKind == JsonValueKind.Number
+                    && legacyLineInterval.TryGetInt32(out int legacyLineIntervalMs)
+                    && legacyLineIntervalMs > 0)
+                {
+                    config.MinLineIntervalMs = legacyLineIntervalMs;
+                }
+                else
+                {
+                    Console.WriteLine($"Ignoring invalid legacy MinNewlineIntervalMs value '{legacyLineInterval}'; using the MinLineIntervalMs default.");
+                }
+                changed = true;
+            }
+
+            if (config.MinLineIntervalMs <= 0)
+            {
+                config.MinLineIntervalMs = defaultConfig.MinLineIntervalMs;
                 changed = true;
             }
 

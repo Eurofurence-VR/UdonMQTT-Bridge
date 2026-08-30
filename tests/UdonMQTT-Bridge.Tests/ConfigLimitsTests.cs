@@ -41,10 +41,10 @@ namespace UdonMQTT_Bridge.Tests
             var config = new Config
             {
                 ChunkSize = 128,
-                MaxCharsPerSecond = 400,
-                MaxBurstChars = 800,
+                MaxCharsPerSecond = 800,
+                MaxBurstChars = 1600,
                 MaxMessageSizeBytes = 4096,
-                MaxBatchContainerBytes = 600,
+                MaxBatchContainerBytes = 1200,
                 MaxRecordsPerLine = 16,
                 MaxRecordsPerConnectionPerLine = 2,
             };

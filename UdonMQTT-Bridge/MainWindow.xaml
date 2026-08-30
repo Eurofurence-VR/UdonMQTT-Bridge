@@ -210,36 +210,67 @@
                                    Foreground="{StaticResource MutedBrush}"
                                    Margin="0,0,0,6"/>
 
-                        <!-- Active world subscriptions (connection ID -> topic) -->
+                        <!-- Active world subscriptions table (connection ID, topic, per-subscription traffic) -->
                         <Border Style="{StaticResource StatusCard}" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="No active subscriptions"
                                            Foreground="{StaticResource MutedBrush}" FontSize="11"
                                            Visibility="{Binding HasSubscriptions, Converter={StaticResource InverseBoolToVisibility}}"/>
-                                <ItemsControl ItemsSource="{Binding WorldSubscriptions}"
-                                              Visibility="{Binding HasSubscriptions, Converter={StaticResource BoolToVisibility}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,1">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="60"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="90"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding ConnectionId}"
-                                                           Foreground="{StaticResource MutedBrush}"
-                                                           FontFamily="Consolas" FontSize="12"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Topic}"
-                                                           FontFamily="Consolas" FontSize="12"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding QueuedDisplay}"
-                                                           Foreground="{StaticResource WarningBrush}"
-                                                           FontFamily="Consolas" FontSize="12"
-                                                           HorizontalAlignment="Right"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                <StackPanel Visibility="{Binding HasSubscriptions, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="60"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="70"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="CONN"
+                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                        <TextBlock Grid.Column="1" Text="TOPIC"
+                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
+                                        <TextBlock Grid.Column="2" Text="MSGS"
+                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
+                                                   HorizontalAlignment="Right"/>
+                                        <TextBlock Grid.Column="3" Text="BYTES"
+                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
+                                                   HorizontalAlignment="Right"/>
+                                        <TextBlock Grid.Column="4" Text="QUEUED"
+                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
+                                                   HorizontalAlignment="Right"/>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding WorldSubscriptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="60"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="80"/>
+                                                        <ColumnDefinition Width="90"/>
+                                                        <ColumnDefinition Width="70"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding ConnectionId}"
+                                                               Foreground="{StaticResource MutedBrush}"
+                                                               FontFamily="Consolas" FontSize="12"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Topic}"
+                                                               FontFamily="Consolas" FontSize="12"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding MessagesDisplay}"
+                                                               FontFamily="Consolas" FontSize="12"
+                                                               HorizontalAlignment="Right"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding BytesDisplay}"
+                                                               FontFamily="Consolas" FontSize="12"
+                                                               HorizontalAlignment="Right"/>
+                                                    <TextBlock Grid.Column="4" Text="{Binding QueuedDisplay}"
+                                                               Foreground="{StaticResource WarningBrush}"
+                                                               FontFamily="Consolas" FontSize="12"
+                                                               HorizontalAlignment="Right"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
@@ -385,11 +416,6 @@
                                      HorizontalAlignment="Left" MinWidth="160"
                                      VerticalAlignment="Center"
                                      ToolTip="Show only lines containing this text (case-insensitive)"/>
-                            <TextBlock Grid.Column="2"
-                                       Text="Console output is also saved to disk"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       FontSize="11" FontFamily="Consolas"
-                                       VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
@@ -538,19 +564,19 @@
                                     <Label Grid.Row="0" Grid.Column="0" Content="Max Chars / sec" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="1"
                                              Text="{Binding MaxCharsPerSecond, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Token-bucket refill rate (characters per second). Default: 400"
+                                             ToolTip="Token-bucket refill rate (characters per second). Default: 800"
                                              />
 
                                     <Label Grid.Row="0" Grid.Column="3" Content="Max Burst Chars" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
                                              Text="{Binding MaxBurstChars, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Maximum accumulated burst size in the token bucket. Default: 800"
+                                             ToolTip="Maximum accumulated burst size in the token bucket. Default: 1600"
                                              />
 
-                                    <Label Grid.Row="2" Grid.Column="0" Content="Min Newline Interval (ms)" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Min Line Interval (ms)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="1"
-                                             Text="{Binding MinNewlineIntervalMs, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Minimum time between keyboard lines (line-delimiter pacing). Default: 250"
+                                             Text="{Binding MinLineIntervalMs, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Minimum time between keyboard lines (line-delimiter pacing). Default: 100"
                                              />
 
                                     <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center"/>
