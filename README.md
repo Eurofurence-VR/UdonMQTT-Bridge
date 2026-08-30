@@ -58,7 +58,7 @@ The status tab shows the live state of UdonMQTT after t is started.
 | Udon World | Whether the current VRChat world has loaded an Udon script |
 | Active Subscriptions | Number of active MQTT topic subscriptions |
 
-**Counter cards:** Messages Published, Messages Received, Keyboard Strings Sent, Log Lines Parsed, Errors, Dropped Messages, World Badlines, Quota Drops, Queued Records, Last World PING age, Reconnects, and Uptime. The subscription list shows per-connection pending queue depth.
+**Counter cards:** Messages Published, Messages Received, Keyboard Strings Sent, Log Lines Parsed, Errors, Dropped Messages, World Badlines, Quota Drops, Queued Records, Last World PING age, Reconnects, and Uptime. The subscription table lists each world subscription with its forwarded message count, forwarded payload bytes, and pending queue depth.
 
 The dashboard reads metric values directly in-process (the Prometheus HTTP endpoint remains for external scraping), so a metrics-port conflict cannot blank the Status tab. The **Refresh** button forces an immediate update.
 
@@ -71,7 +71,7 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 | Group | Settings |
 |---|---|
 | **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, join-world topic, auto-start on launch, **Test Connection** button |
-| **Rate Limiting** | Max chars/sec, burst size, min newline interval (ms), chunk size (chars), max message size — with a live warning when the values would break the world's 15 s pong timeout |
+| **Rate Limiting** | Max chars/sec, burst size, min line interval (ms), chunk size (chars), max message size — with a live warning when the values would break the world's 15 s pong timeout |
 | **Timing** | Log parser interval (ms), chunk send interval (ms), key rotation interval (min), key grace period (min), world ping timeout (sec), min VRC process age (sec) |
 | **Messages & Monitoring** | Prometheus host, Prometheus port |
 | **Debug** | Debug mode toggle |
@@ -101,6 +101,8 @@ UdonMQTT exposes Prometheus metrics at `http://127.0.0.1:9100/metrics` (configur
 
 Key metrics: `udonmqtt_mqtt_messages_published_total`, `udonmqtt_mqtt_messages_received_total`, `udonmqtt_mqtt_connected`, `udonmqtt_world_connected`, `udonmqtt_window_found`, `udonmqtt_logfile_found`, `udonmqtt_keyboard_strings_sent_total`, `udonmqtt_keyboard_queue_depth`, `udonmqtt_world_last_ping_timestamp_seconds`, `udonmqtt_world_badlines_total`, `udonmqtt_commands_rejected_stale_key_total`, `udonmqtt_errors_total`, `udonmqtt_process_uptime_seconds`.
 
+Per-topic traffic: `udonmqtt_mqtt_topic_messages_published_total{topic}` / `udonmqtt_mqtt_topic_published_bytes_total{topic}` (bridge → broker) and `udonmqtt_mqtt_topic_messages_received_total{topic}` / `udonmqtt_mqtt_topic_received_bytes_total{topic}` (broker → bridge), labelled with the concrete message topic. Per-subscription forwarding: `udonmqtt_mqtt_subscription_messages_forwarded_total{connection_id, topic}` / `udonmqtt_mqtt_subscription_forwarded_bytes_total{connection_id, topic}`, labelled with the subscribed topic *filter*, counted only for messages actually queued for the keyboard channel — these back the Status tab's subscription table. Each label family (published topics, received topics, subscription filters) is independently capped at 100 distinct values; overflow folds into `(other)`.
+
 ---
 
 ## World Join Tracking
@@ -124,10 +126,10 @@ Defaults written on first run:
 | `IgnoreCertErrors` | `false` | Ignore all certificate errors |
 | `BaseTopic` | `udonmqtt` | Topic prefix restriction |
 | `JoinWorldTopic` | `udonmqtt/bridge/joinworld` | Topic for world join events |
-| `MaxCharsPerSecond` | `400` | Token bucket rate limit |
-| `MinNewlineIntervalMs` | `250` | Minimum gap between typed lines (the `\|` line delimiter - no Enter presses since TB2) |
+| `MaxCharsPerSecond` | `800` | Token bucket rate limit |
+| `MinLineIntervalMs` | `100` | Minimum gap between typed lines (`\|` line-delimiter pacing; accepted as `MinNewlineIntervalMs` in pre-rename config files and CLI overrides) |
 | `PerConnectionMinIntervalMs` | `700` | Minimum gap between lines serving the same connection (keeps consumer NetworkCalling relays under their caps) |
-| `MaxBurstChars` | `800` | Token bucket burst size |
+| `MaxBurstChars` | `1600` | Token bucket burst size |
 | `ChunkSize` | `128` | Characters per keyboard chunk |
 | `ChunkIntervalMS` | `16` | Pause between chunks (ms) |
 | `LogparserIntervalMS` | `50` | Log file poll interval (ms) |
@@ -139,7 +141,7 @@ Defaults written on first run:
 | `PrometheusMetricsHost` | `127.0.0.1` | Metrics bind address |
 | `PrometheusMetricsPort` | `9100` | Metrics port |
 | `MaxMessageSizeBytes` | `4096` | Maximum inbound message size (clamped to ≤ 4096 - the world parser's payload gate) |
-| `MaxBatchContainerBytes` | `600` | TB2 batch budget per keyboard line, in framed-record UTF-8 bytes (clamped to ≤ 4106) |
+| `MaxBatchContainerBytes` | `1200` | TB2 batch budget per keyboard line, in framed-record UTF-8 bytes (clamped to ≤ 4106) |
 | `MaxRecordsPerLine` | `16` | Maximum TB2 records per keyboard line (clamped to ≤ 64, the world's armor) |
 | `MaxRecordsPerConnectionPerLine` | `2` | Per-connection record cap per line (keeps consumer NetworkCalling relays under their rate caps) |
 | `DebugMode` | `false` | Enable verbose debug output |

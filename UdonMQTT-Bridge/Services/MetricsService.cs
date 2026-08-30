@@ -3,12 +3,65 @@ using System.Text.RegularExpressions;
 
 namespace UdonMQTT_Bridge.Services
 {
-    public class WorldSubscription
+    /// <summary>One row of the Status tab's subscription table. Counter properties
+    /// raise change notifications so rows update in place on every metrics tick
+    /// instead of the table being rebuilt.</summary>
+    public class WorldSubscription : System.ComponentModel.INotifyPropertyChanged
     {
         public string ConnectionId { get; set; } = "";
         public string Topic { get; set; } = "";
-        public int Queued { get; set; }
-        public string QueuedDisplay => Queued > 0 ? $"{Queued} queued" : "";
+
+        private int _queued;
+        public int Queued
+        {
+            get => _queued;
+            set
+            {
+                if (_queued == value) return;
+                _queued = value;
+                OnPropertyChanged(nameof(QueuedDisplay));
+            }
+        }
+
+        private long _messages;
+        public long Messages
+        {
+            get => _messages;
+            set
+            {
+                if (_messages == value) return;
+                _messages = value;
+                OnPropertyChanged(nameof(MessagesDisplay));
+            }
+        }
+
+        private long _bytes;
+        public long Bytes
+        {
+            get => _bytes;
+            set
+            {
+                if (_bytes == value) return;
+                _bytes = value;
+                OnPropertyChanged(nameof(BytesDisplay));
+            }
+        }
+
+        public string QueuedDisplay => Queued > 0 ? Queued.ToString() : "";
+        public string MessagesDisplay => Messages.ToString("N0");
+        public string BytesDisplay => FormatBytes(Bytes);
+
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        private void OnPropertyChanged(string name) =>
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
+
+        internal static string FormatBytes(long bytes)
+        {
+            if (bytes < 1024) return $"{bytes} B";
+            if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KB";
+            if (bytes < 1024L * 1024 * 1024) return $"{bytes / (1024.0 * 1024):F1} MB";
+            return $"{bytes / (1024.0 * 1024 * 1024):F1} GB";
+        }
     }
 
     public class MetricsSnapshot
@@ -79,11 +132,14 @@ namespace UdonMQTT_Bridge.Services
 
             foreach (var kvp in s.Subscriptions.OrderBy(k => k.Key))
             {
+                s.Forwarded.TryGetValue(kvp.Key, out var fwd);
                 snap.WorldSubscriptions.Add(new WorldSubscription
                 {
                     ConnectionId = kvp.Key.ToString(),
                     Topic = kvp.Value,
                     Queued = s.QueueDepths.TryGetValue(kvp.Key, out int q) ? q : 0,
+                    Messages = fwd.Messages,
+                    Bytes = fwd.Bytes,
                 });
             }
             return snap;

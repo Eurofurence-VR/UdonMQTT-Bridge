@@ -45,6 +45,72 @@ namespace UdonMQTT
             "udonmqtt_mqtt_messages_received_total",
             "Total number of MQTT messages received by UdonMQTT.");
 
+        // Per-topic traffic. Topic label values are capped (MaxTopicLabelValues) so a
+        // wildcard subscription flooding unique topics cannot blow up series cardinality;
+        // past the cap traffic is folded into the "(other)" label. Each label family has
+        // its own cap — the receive side is broker/wildcard-driven and must not be able
+        // to exhaust the publish or subscription-filter budgets.
+        private static readonly Counter TopicMessagesPublishedTotal = Metrics.CreateCounter(
+            "udonmqtt_mqtt_topic_messages_published_total",
+            "Total number of MQTT messages published by UdonMQTT, by topic.",
+            new CounterConfiguration { LabelNames = new[] { "topic" } });
+
+        private static readonly Counter TopicPublishedBytesTotal = Metrics.CreateCounter(
+            "udonmqtt_mqtt_topic_published_bytes_total",
+            "Total MQTT payload bytes published by UdonMQTT, by topic.",
+            new CounterConfiguration { LabelNames = new[] { "topic" } });
+
+        private static readonly Counter TopicMessagesReceivedTotal = Metrics.CreateCounter(
+            "udonmqtt_mqtt_topic_messages_received_total",
+            "Total number of MQTT messages received by UdonMQTT, by topic.",
+            new CounterConfiguration { LabelNames = new[] { "topic" } });
+
+        private static readonly Counter TopicReceivedBytesTotal = Metrics.CreateCounter(
+            "udonmqtt_mqtt_topic_received_bytes_total",
+            "Total MQTT payload bytes received by UdonMQTT, by topic.",
+            new CounterConfiguration { LabelNames = new[] { "topic" } });
+
+        // Per-subscription forwarding (message matched a world subscription and was
+        // queued for the keyboard channel). The topic label is the subscription FILTER,
+        // not the concrete message topic, so it aligns with the subscription table.
+        private static readonly Counter SubscriptionMessagesForwardedTotal = Metrics.CreateCounter(
+            "udonmqtt_mqtt_subscription_messages_forwarded_total",
+            "Total number of MQTT messages forwarded to a world connection, by connection ID and subscribed topic filter.",
+            new CounterConfiguration { LabelNames = new[] { "connection_id", "topic" } });
+
+        private static readonly Counter SubscriptionForwardedBytesTotal = Metrics.CreateCounter(
+            "udonmqtt_mqtt_subscription_forwarded_bytes_total",
+            "Total MQTT payload bytes forwarded to a world connection, by connection ID and subscribed topic filter.",
+            new CounterConfiguration { LabelNames = new[] { "connection_id", "topic" } });
+
+        private const int MaxTopicLabelValues = 100;
+        private const string OverflowTopicLabel = "(other)";
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> seenPublishedTopicLabels = new();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> seenReceivedTopicLabels = new();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> seenFilterTopicLabels = new();
+
+        private static string TopicLabel(System.Collections.Concurrent.ConcurrentDictionary<string, byte> seen, string topic)
+        {
+            if (seen.ContainsKey(topic)) return topic;
+            if (seen.Count >= MaxTopicLabelValues) return OverflowTopicLabel;
+            if (seen.TryAdd(topic, 0))
+            {
+                // Concurrent first-sightings can overshoot the cap — undo the add so the
+                // set stays bounded and the value folds into the overflow label.
+                if (seen.Count > MaxTopicLabelValues && seen.TryRemove(topic, out _))
+                    return OverflowTopicLabel;
+            }
+            return topic;
+        }
+
+        // Plain per-subscription mirror so the GUI snapshot doesn't read label series.
+        internal sealed class ForwardCounts
+        {
+            public long Messages;
+            public long Bytes;
+        }
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int ConnectionId, string Topic), ForwardCounts> forwardedBySubscription = new();
+
         private static readonly Counter MqttConnectionChangesTotal = Metrics.CreateCounter(
             "udonmqtt_mqtt_connection_changes_total",
             "Number of MQTT connection state changes.");
@@ -216,6 +282,35 @@ namespace UdonMQTT
             MqttMessagesReceivedTotal.Inc();
         }
 
+        public static void RecordTopicPublished(string topic, int payloadBytes)
+        {
+            string label = TopicLabel(seenPublishedTopicLabels, topic);
+            TopicMessagesPublishedTotal.WithLabels(label).Inc();
+            if (payloadBytes > 0) TopicPublishedBytesTotal.WithLabels(label).Inc(payloadBytes);
+        }
+
+        public static void RecordTopicReceived(string topic, int payloadBytes)
+        {
+            string label = TopicLabel(seenReceivedTopicLabels, topic);
+            TopicMessagesReceivedTotal.WithLabels(label).Inc();
+            if (payloadBytes > 0) TopicReceivedBytesTotal.WithLabels(label).Inc(payloadBytes);
+        }
+
+        public static void RecordSubscriptionForwarded(int connectionId, string topicFilter, int payloadBytes)
+        {
+            // The filter label is world-controlled (SUB/RESUB commands), so it gets the
+            // same cardinality cap as the topic labels. The GUI mirror keeps the raw
+            // filter — it is bounded separately by the prune in UpdateSubscriptionInfo.
+            string id = connectionId.ToString();
+            string label = TopicLabel(seenFilterTopicLabels, topicFilter);
+            SubscriptionMessagesForwardedTotal.WithLabels(id, label).Inc();
+            if (payloadBytes > 0) SubscriptionForwardedBytesTotal.WithLabels(id, label).Inc(payloadBytes);
+
+            var counts = forwardedBySubscription.GetOrAdd((connectionId, topicFilter), _ => new ForwardCounts());
+            Interlocked.Increment(ref counts.Messages);
+            Interlocked.Add(ref counts.Bytes, payloadBytes);
+        }
+
         public static void IncrementMqttConnectionChange()
         {
             MqttConnectionChangesTotal.Inc();
@@ -245,11 +340,23 @@ namespace UdonMQTT
                     MqttSubscriptionInfo.RemoveLabelled(labels);
                 }
                 knownSubscriptionLabels.Clear();
+                var active = new System.Collections.Generic.HashSet<(int, string)>();
                 foreach (var subscription in subscriptions)
                 {
                     var labels = new[] { subscription.Key.ToString(), subscription.Value };
                     MqttSubscriptionInfo.WithLabels(labels).Set(1);
                     knownSubscriptionLabels.Add(labels);
+                    active.Add((subscription.Key, subscription.Value));
+                }
+
+                // Prune mirror entries for retired (connection, filter) pairs so a later
+                // re-subscribe (including a world rejoin after reset) starts its table
+                // counters at zero. The Prometheus counter series stay untouched —
+                // removing a counter series would reset it and break rate().
+                foreach (var key in forwardedBySubscription.Keys)
+                {
+                    if (!active.Contains(key))
+                        forwardedBySubscription.TryRemove(key, out _);
                 }
             }
         }
@@ -387,6 +494,9 @@ namespace UdonMQTT
             public double ProcessUptimeSeconds;
             public System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>> Subscriptions = new();
             public System.Collections.Generic.Dictionary<int, int> QueueDepths = new();
+            // Keyed by connection ID; counts are for the connection's CURRENT topic
+            // filter (a resubscribe to a different filter starts a fresh series).
+            public System.Collections.Generic.Dictionary<int, (long Messages, long Bytes)> Forwarded = new();
         }
 
         internal static Snapshot GetSnapshot()
@@ -419,7 +529,13 @@ namespace UdonMQTT
                 foreach (var labels in knownSubscriptionLabels)
                 {
                     if (int.TryParse(labels[0], out int id))
+                    {
                         snap.Subscriptions.Add(new System.Collections.Generic.KeyValuePair<int, string>(id, labels[1]));
+                        if (forwardedBySubscription.TryGetValue((id, labels[1]), out var counts))
+                        {
+                            snap.Forwarded[id] = (Interlocked.Read(ref counts.Messages), Interlocked.Read(ref counts.Bytes));
+                        }
+                    }
                 }
             }
 

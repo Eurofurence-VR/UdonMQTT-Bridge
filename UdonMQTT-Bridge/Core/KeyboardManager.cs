@@ -31,10 +31,9 @@ namespace UdonMQTT
 
         // Line delimiter typed after each base64 line. A plain printable ASCII char
         // outside the base64 alphabet — deliberately NOT '\n': Enter is the one key
-        // that could submit VRChat UI (chatbox) if a text field ever has focus, and
-        // the historic MinNewlineIntervalMs safety margin existed only to keep Enter
-        // presses rare. With '|' no Enter is ever posted and the line interval is a
-        // pure pacing knob. The world accepts '|', '\n' and '\r' as terminators.
+        // that could submit VRChat UI (chatbox) if a text field ever has focus.
+        // The world treats '|' as the ONLY terminator; stray '\n'/'\r' are skipped
+        // by its decoder as non-base64 chars.
         const char LINE_DELIMITER = '|';
 
         public const int MAX_ACTIVE_CONNECTIONS = 256;
@@ -55,16 +54,15 @@ namespace UdonMQTT
         private static int maxMessageSizeBytes;
         private static int perConnectionMinIntervalMs;
 
-        // Per-connection pacing: with fast line intervals the per-line record cap no
-        // longer bounds a single connection's dispatch rate, but consumer-side
-        // NetworkCalling relays still do (TTT ReceiveGameState: 3/s). A connection is
-        // only served again after this interval — 2 records per 700 ms ≈ 2.86/s keeps
-        // the exact guarantee the old 800 ms Enter slot provided implicitly.
+        // Per-connection pacing: the per-line record cap does not bound a single
+        // connection's dispatch rate across lines, but consumer-side NetworkCalling
+        // relays impose one (TTT ReceiveGameState: 3/s). A connection is only served
+        // again after this interval — 2 records per 700 ms ≈ 2.86/s stays under that cap.
         private readonly long[] _lastServedMs = new long[MAX_USABLE_CONNECTIONS];
 
         // ---- Safety throttles ----
         private static int maxCharsPerSecond;
-        private static int minNewlineIntervalMs;
+        private static int minLineIntervalMs;
         private static int maxBurstChars;
 
         private static readonly object _rateLock = new object();
@@ -72,11 +70,11 @@ namespace UdonMQTT
 
         private static double _charTokens;
         private static long _lastRefillMs = 0;
-        private static long _nextNewlineAllowedMs = 0;
+        private static long _nextLineAllowedMs = 0;
 
         // ---- Torn-line guards ----
         private int _resetGeneration;              // incremented by Reset(); a batch assembled across a reset is discarded
-        private volatile bool _needResidueFlush = true; // post a bare '\n' before the first line after startup / window (re)acquire / reset
+        private volatile bool _needResidueFlush = true; // post a bare '|' before the first line after startup / window (re)acquire / reset
 
         private static void WaitForChars(int count)
         {
@@ -111,11 +109,11 @@ namespace UdonMQTT
             }
         }
 
-        // Waits until the Enter cooldown window has passed. Does NOT reserve the slot:
-        // the timestamp is stamped at the actual '\n' post (StampNewline), so consecutive
-        // Enter presses into VRChat are always >= minNewlineIntervalMs apart even though
+        // Waits until the line cooldown window has passed. Does NOT reserve the slot:
+        // the timestamp is stamped at the actual '|' post (StampLineDelimiter), so
+        // consecutive line delimiters are always >= minLineIntervalMs apart even though
         // the wait sits BEFORE batch assembly (the full window feeds the batch).
-        private static void WaitForNewlineSlot()
+        private static void WaitForLineSlot()
         {
             while (true)
             {
@@ -123,20 +121,20 @@ namespace UdonMQTT
                 lock (_rateLock)
                 {
                     long now = _clock.ElapsedMilliseconds;
-                    if (now >= _nextNewlineAllowedMs)
+                    if (now >= _nextLineAllowedMs)
                         return;
-                    sleepMs = (int)(_nextNewlineAllowedMs - now);
+                    sleepMs = (int)(_nextLineAllowedMs - now);
                 }
 
                 Thread.Sleep(Math.Clamp(sleepMs, 1, 200));
             }
         }
 
-        private static void StampNewline()
+        private static void StampLineDelimiter()
         {
             lock (_rateLock)
             {
-                _nextNewlineAllowedMs = _clock.ElapsedMilliseconds + minNewlineIntervalMs;
+                _nextLineAllowedMs = _clock.ElapsedMilliseconds + minLineIntervalMs;
             }
         }
 
@@ -162,7 +160,7 @@ namespace UdonMQTT
             chunkSize = _config.ChunkSize;
             debugMode = _config.DebugMode;
             maxCharsPerSecond = _config.MaxCharsPerSecond;
-            minNewlineIntervalMs = _config.MinNewlineIntervalMs;
+            minLineIntervalMs = _config.MinLineIntervalMs;
             maxBurstChars = _config.MaxBurstChars;
             maxBatchContainerBytes = _config.MaxBatchContainerBytes;
             maxRecordsPerLine = _config.MaxRecordsPerLine;
@@ -180,11 +178,11 @@ namespace UdonMQTT
             // MaxMessageSizeBytes past the defaults breaks pong deterministically.
             double worstLineSeconds =
                 (maxMessageSizeBytes + 11) * 4.0 / 3.0 / maxCharsPerSecond
-                + minNewlineIntervalMs / 1000.0;
+                + minLineIntervalMs / 1000.0;
             if (worstLineSeconds > 12.0)
                 Console.WriteLine($"[WARN] Worst-case line occupancy ~{worstLineSeconds:F1}s approaches the world's 15s pong timeout — check MaxCharsPerSecond / MaxMessageSizeBytes.");
 
-            if (debugMode) Console.WriteLine($"[DEBUG] KeyboardManager initialized with intervalMs={intervalMs}, chunkSize={chunkSize}, maxCharsPerSecond={maxCharsPerSecond}, minNewlineIntervalMs={minNewlineIntervalMs}, maxBurstChars={maxBurstChars}, maxBatchContainerBytes={maxBatchContainerBytes}, maxRecordsPerLine={maxRecordsPerLine}, maxRecordsPerConnectionPerLine={maxRecordsPerConnectionPerLine}");
+            if (debugMode) Console.WriteLine($"[DEBUG] KeyboardManager initialized with intervalMs={intervalMs}, chunkSize={chunkSize}, maxCharsPerSecond={maxCharsPerSecond}, minLineIntervalMs={minLineIntervalMs}, maxBurstChars={maxBurstChars}, maxBatchContainerBytes={maxBatchContainerBytes}, maxRecordsPerLine={maxRecordsPerLine}, maxRecordsPerConnectionPerLine={maxRecordsPerConnectionPerLine}");
 
             for (int i = 0; i < MAX_ACTIVE_CONNECTIONS; i++)
             {
@@ -249,14 +247,16 @@ namespace UdonMQTT
             return Task.CompletedTask;
         }
 
-        public Task SendMQTTData(int connectionID, byte[] mqttData)
+        /// <summary>Returns true when the message was actually enqueued for the
+        /// keyboard channel — callers must not count a false return as forwarded.</summary>
+        public Task<bool> SendMQTTData(int connectionID, byte[] mqttData)
         {
             if (connectionID < 0 || connectionID >= MAX_USABLE_CONNECTIONS)
             {
                 // 255 is the helper/key slot and never carries data records
                 Console.WriteLine($"Error: connectionID {connectionID} out of range for data.");
                 PrometheusMetricsNet.IncrementError();
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             string payload = Encoding.UTF8.GetString(mqttData);
@@ -268,11 +268,11 @@ namespace UdonMQTT
             {
                 Console.WriteLine($"[WARN] Dropping message for connectionID {connectionID}: payload exceeds {maxMessageSizeBytes} bytes after UTF-8 round trip.");
                 PrometheusMetricsNet.IncrementMessagesDroppedOversized();
-                return Task.CompletedTask;
+                return Task.FromResult(false);
             }
 
             Enqueue(connectionID, FrameData(connectionID, payload));
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
 
         public Task SendMQTTSubscribe(int connectionID, string topic)
@@ -323,7 +323,7 @@ namespace UdonMQTT
         {
             // Generation first: a data batch assembled across this point is discarded
             // before typing (Run re-checks after the slot wait, so the exposed window is
-            // the µs-scale assembly, not the 800 ms slot). A reset mid-TypeLine still
+            // the µs-scale assembly, not the line-slot wait). A reset mid-TypeLine still
             // types a COMPLETE stale-session line — the world will dispatch it into the
             // new session (QoS-0 blast radius <= one line); only assembly is guarded.
             Interlocked.Increment(ref _resetGeneration);
@@ -342,7 +342,7 @@ namespace UdonMQTT
         // ── Batch assembly ─────────────────────────────────────────────────────────
 
         /// <summary>Drains all queued helper (key/pong) records into one dedicated line.
-        /// Key records never share a line with data: records dispatch at the '\n', so a
+        /// Key records never share a line with data: records dispatch at the '|', so a
         /// key at the head of a long batch would wait out the whole line's typing time —
         /// and pong is the one message with a hard deadline.</summary>
         internal string BuildHelperLine(out int recordCount)
@@ -464,9 +464,9 @@ namespace UdonMQTT
             return false;
         }
 
-        /// <summary>Types one base64 line + terminating '\n'. The Enter cooldown is
-        /// stamped at the actual '\n' post. Returns false if the Win32 message quota
-        /// dropped a char — the line is aborted and a residue '\n' re-frames later.</summary>
+        /// <summary>Types one base64 line + terminating '|'. The line cooldown is
+        /// stamped at the actual '|' post. Returns false if the Win32 message quota
+        /// dropped a char — the line is aborted and a residue '|' re-frames later.</summary>
         private bool TypeLine(IntPtr hWnd, string b64Line, CancellationToken cts)
         {
             // The line is pure base64 — no '\r'/'\n' can occur, no stripping needed.
@@ -474,10 +474,10 @@ namespace UdonMQTT
 
             for (int i = 0; i < totalLength; i += chunkSize)
             {
-                // Observe cancellation mid-line: a solo 4 KB record types for >10 s and
-                // the service's Stop() joins with a timeout — exiting between chunks
-                // keeps stop fast and prevents two Run threads posting '\n' concurrently
-                // (the slot wait no longer reserves, so spacing assumes ONE poster).
+                // Observe cancellation mid-line: a solo 4 KB record types for seconds
+                // and the service's Stop() joins with a timeout — exiting between chunks
+                // keeps stop fast and prevents two Run threads posting '|' concurrently
+                // (the slot wait does not reserve, so spacing assumes ONE poster).
                 if (cts.IsCancellationRequested)
                 {
                     _needResidueFlush = true;
@@ -511,7 +511,7 @@ namespace UdonMQTT
                 _needResidueFlush = true;
                 return false;
             }
-            StampNewline();
+            StampLineDelimiter();
             return true;
         }
 
@@ -573,7 +573,7 @@ namespace UdonMQTT
                     }
                 }
 
-                // Residue flush: a bare '\n' clears any partial line left in the world's
+                // Residue flush: a bare '|' clears any partial line left in the world's
                 // keyboard accumulator (bridge restart, window loss, quota abort, reset).
                 // The world treats an empty line as a no-op, so this is always safe.
                 if (_needResidueFlush)
@@ -582,11 +582,11 @@ namespace UdonMQTT
                     // successful post and the clear below is wiped — safe, because while
                     // this branch runs no line is being typed, so no partial line can
                     // exist that the wiped flag was needed for.
-                    WaitForNewlineSlot();
+                    WaitForLineSlot();
                     WaitForChars(1);
                     if (PostChar(hWnd, LINE_DELIMITER))
                     {
-                        StampNewline();
+                        StampLineDelimiter();
                         _needResidueFlush = false;
                     }
                     else
@@ -606,14 +606,14 @@ namespace UdonMQTT
                     continue;
                 }
 
-                // Slot-first: the full Enter-cooldown window feeds the batch, so batching
+                // Slot-first: the full line-interval window feeds the batch, so batching
                 // never adds latency — anything arriving during the wait joins this line.
-                WaitForNewlineSlot();
+                WaitForLineSlot();
 
                 // Capture the generation AFTER the slot wait: a reset landing during the
-                // (up to 800 ms) wait must not condemn a batch that will be assembled
-                // entirely from the NEW session's queues — that batch is typically the
-                // new session's first pong.
+                // wait must not condemn a batch that will be assembled entirely from the
+                // NEW session's queues — that batch is typically the new session's
+                // first pong.
                 int gen = Volatile.Read(ref _resetGeneration);
 
                 // Helper messages have absolute priority — re-check AFTER the slot wait

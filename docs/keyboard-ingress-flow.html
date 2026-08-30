@@ -440,13 +440,13 @@
         <span class="glabel">Base64 + throttle <span class="tag">- keyboard thread</span></span>
         <p>The whole container is encoded with <code>Convert.ToBase64String</code> - pure ASCII,
            no character that could ever mean anything to VRChat UI. Sending is paced by a
-           token bucket (default 400&nbsp;chars/s, 800 burst), a minimum line interval, and
+           token bucket (default 800&nbsp;chars/s, 1600 burst), a minimum line interval, and
            small sleeps between chunks so the Win32 queue never builds a deep backlog.</p>
       </div>
       <div class="statusbar">
         <div class="cell grow">3 threads: MQTT · keyboard · log tail</div>
-        <div class="cell">token bucket: 400 chars/s</div>
-        <div class="cell">burst: 800</div>
+        <div class="cell">token bucket: 800 chars/s</div>
+        <div class="cell">burst: 1600</div>
       </div>
     </div>
   </div>

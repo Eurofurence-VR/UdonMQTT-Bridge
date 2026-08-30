@@ -70,6 +70,7 @@ namespace UdonMQTT
                 }
                 await HandleIncomingMessage(topic, payload);
                 PrometheusMetricsNet.IncrementMqttMessagesReceived();
+                PrometheusMetricsNet.RecordTopicReceived(topic, payload.Length);
             };
 
             mqttClient.DisconnectedAsync += e =>
@@ -97,8 +98,6 @@ namespace UdonMQTT
                 .WithTcpServer(_config.BrokerAddress, _config.Port)
                 .WithCredentials(_config.Username, _config.Password)
                 .WithCleanSession()
-                // Last Will: the broker retains "offline" the moment the bridge dies
-                // ungracefully — external watchdogs no longer need the bridge's cooperation.
                 .WithWillTopic(_config.BaseTopic + "/bridge/state")
                 .WithWillPayload(JsonSerializer.Serialize(new { state = "offline" }))
                 .WithWillRetain(true)
@@ -236,6 +235,7 @@ namespace UdonMQTT
                     .Build();
                 await mqttClient.PublishAsync(msg);
                 PrometheusMetricsNet.IncrementMqttMessagesPublished();
+                PrometheusMetricsNet.RecordTopicPublished(bridgeStateTopic, Encoding.UTF8.GetByteCount(payload));
                 if (debugMode) Console.WriteLine($"[DEBUG] Published bridge state '{state}' to {bridgeStateTopic}");
             }
             catch (Exception ex)
@@ -264,6 +264,7 @@ namespace UdonMQTT
                     .Build();
                 await mqttClient.PublishAsync(msg);
                 PrometheusMetricsNet.IncrementMqttMessagesPublished();
+                PrometheusMetricsNet.RecordTopicPublished(bridgeDroppedTopic, Encoding.UTF8.GetByteCount(payload));
             }
             catch (Exception ex)
             {
@@ -286,6 +287,7 @@ namespace UdonMQTT
                     var mqttMessage = builder.Build();
                     await mqttClient.PublishAsync(mqttMessage);
                     PrometheusMetricsNet.IncrementMqttMessagesPublished();
+                    PrometheusMetricsNet.RecordTopicPublished(topic, Encoding.UTF8.GetByteCount(message));
                     if (debugMode) Console.WriteLine($"[DEBUG] World published to topic: {topic} ({message.Length} chars, retain={retain})");
                 }
                 catch (Exception ex)
@@ -321,7 +323,9 @@ namespace UdonMQTT
                     matched = true;
                     int connectionID = subscription.Key;
                     if (debugMode) Console.WriteLine($"[DEBUG] Forwarding message on topic '{topic}' ({payload.Length} bytes) to connectionID {connectionID}.");
-                    await keyboardManager.SendMQTTData(connectionID, payload);
+                    bool enqueued = await keyboardManager.SendMQTTData(connectionID, payload);
+                    if (enqueued)
+                        PrometheusMetricsNet.RecordSubscriptionForwarded(connectionID, subscription.Value, payload.Length);
                 }
             }
             if (!matched && debugMode)
@@ -395,15 +399,17 @@ namespace UdonMQTT
                     region = region
                 };
 
+                string payload = JsonSerializer.Serialize(mqttData);
                 var builder = new MqttApplicationMessageBuilder()
                     .WithTopic(joinWorldTopic)
-                    .WithPayload(JsonSerializer.Serialize(mqttData))
+                    .WithPayload(payload)
                     .WithRetainFlag(true)
                     .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce);
 
                 var mqttMessage = builder.Build();
                 await mqttClient.PublishAsync(mqttMessage);
                 PrometheusMetricsNet.IncrementMqttMessagesPublished();
+                PrometheusMetricsNet.RecordTopicPublished(joinWorldTopic, Encoding.UTF8.GetByteCount(payload));
             }
             catch (Exception ex)
             {
@@ -416,6 +422,14 @@ namespace UdonMQTT
             try
             {
                 int connectionID = Int32.Parse(args[2]);
+                if (connectionID < 0 || connectionID >= KeyboardManager.MAX_USABLE_CONNECTIONS)
+                {
+                    // The keyboard channel cannot address this ID — without the guard the
+                    // subscription would persist and match traffic that can never be sent.
+                    Console.WriteLine($"Error: SUB with out-of-range connectionID {connectionID}, ignoring.");
+                    PrometheusMetricsNet.IncrementError();
+                    return;
+                }
                 string topic = Encoding.Unicode.GetString(Convert.FromBase64String(args[3]));
                 Console.WriteLine("Subscribing connectionID: " + connectionID + " to topic: " + topic);
 
@@ -497,6 +511,12 @@ namespace UdonMQTT
             try
             {
                 int connectionID = Int32.Parse(args[2]);
+                if (connectionID < 0 || connectionID >= KeyboardManager.MAX_USABLE_CONNECTIONS)
+                {
+                    Console.WriteLine($"Error: RESUB with out-of-range connectionID {connectionID}, ignoring.");
+                    PrometheusMetricsNet.IncrementError();
+                    return;
+                }
                 string topic = Encoding.Unicode.GetString(Convert.FromBase64String(args[3]));
                 Console.WriteLine("Resubscribing connectionID: " + connectionID + " to topic: " + topic);
 

@@ -111,7 +111,7 @@ event store — build that once.)
 #### B12. Throttles are invisible — no rate gauges (2026-08-07)
 
 Counters are lifetime totals; the rate limits that govern the channel
-(MaxCharsPerSecond token bucket, newline interval, per-connection pacing) have no
+(MaxCharsPerSecond token bucket, line interval, per-connection pacing) have no
 visualization. Add small sparklines (msg/s, chars/s over the last few minutes) under
 the counter cards and a token-bucket fill bar. Queue depth (shipped 2026-08-07) covers
 the "is it backed up" half; this covers "how close to the limit am I running".
