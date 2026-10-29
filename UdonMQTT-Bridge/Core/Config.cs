@@ -60,7 +60,7 @@ namespace UdonMQTT
                 IgnoreCertErrors = false,
                 LogparserIntervalMS = 50,
                 ChunkIntervalMS = 16,
-                ChunkSize = 128,
+                ChunkSize = 16,                         // VRChat on Unity 6 drops anything past ~16 chars of one WM_CHAR burst
                 KeyUpdateIntervalMinutes = 1,
                 KeyGracePeriodMinutes = 1,
                 PrometheusMetricsHost = "127.0.0.1",

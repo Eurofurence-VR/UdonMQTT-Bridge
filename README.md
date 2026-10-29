@@ -130,7 +130,7 @@ Defaults written on first run:
 | `MinLineIntervalMs` | `100` | Minimum gap between typed lines (`\|` line-delimiter pacing; accepted as `MinNewlineIntervalMs` in pre-rename config files and CLI overrides) |
 | `PerConnectionMinIntervalMs` | `700` | Minimum gap between lines serving the same connection (keeps consumer NetworkCalling relays under their caps) |
 | `MaxBurstChars` | `1600` | Token bucket burst size |
-| `ChunkSize` | `128` | Characters per keyboard chunk |
+| `ChunkSize` | `16` | Characters per keyboard chunk (VRChat on Unity 6 drops anything past ~16 chars of one burst - keep at 16 or below) |
 | `ChunkIntervalMS` | `16` | Pause between chunks (ms) |
 | `LogparserIntervalMS` | `50` | Log file poll interval (ms) |
 | `KeyUpdateIntervalMinutes` | `1` | Connection key rotation interval |

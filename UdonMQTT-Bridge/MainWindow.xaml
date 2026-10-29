@@ -582,7 +582,7 @@
                                     <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="4"
                                              Text="{Binding ChunkSize, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Characters sent to the VRChat window per chunk. Default: 128"
+                                             ToolTip="Characters sent to the VRChat window per chunk. Default: 16 (VRChat on Unity 6 drops anything past ~16 chars of one burst)"
                                              />
 
                                     <Label Grid.Row="4" Grid.Column="0" Content="Max Message Size (bytes)" VerticalAlignment="Center"/>
