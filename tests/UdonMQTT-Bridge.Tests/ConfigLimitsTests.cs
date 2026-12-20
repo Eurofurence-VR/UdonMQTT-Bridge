@@ -36,6 +36,54 @@ namespace UdonMQTT_Bridge.Tests
         }
 
         [Fact]
+        public void ApplyLimits_ClampsMidiFramesAndTiming()
+        {
+            var config = new Config
+            {
+                ChunkSize = 16,
+                MaxBurstChars = 16,
+                MaxCharsPerSecond = 800,
+                MaxRecordsPerLine = 16,
+                MaxRecordsPerConnectionPerLine = 2,
+                MidiEventsPerFrame = 128,      // a frame plus its resend would exceed VRChat's 128-event read
+                MidiRetransmitAfterMs = 500,   // below the world's 1 s MRDY interval
+                MidiAckTimeoutSeconds = 1,
+            };
+
+            Assert.True(Config.ApplyLimits(config));
+            Assert.Equal(MidiIngress.MaxEventsPerFrame, config.MidiEventsPerFrame);
+            Assert.Equal(1100, config.MidiRetransmitAfterMs);
+            Assert.Equal(5, config.MidiAckTimeoutSeconds);
+
+            config.MidiEventsPerFrame = 1;
+            Assert.True(Config.ApplyLimits(config));
+            Assert.Equal(MidiIngress.MinEventsPerFrame, config.MidiEventsPerFrame);
+        }
+
+        [Fact]
+        public void LoadOrCreate_FillsMidiDefaults()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path, "{\"BrokerAddress\":\"b\",\"Port\":1883}");
+                var config = new Config().LoadOrCreateConfig(path);
+                Assert.Equal("keyboard", config.IngressMode);
+                Assert.False(config.UsesMidiIngress);
+                Assert.Equal("UdonMQTT", config.MidiDeviceName);
+                Assert.Equal(64, config.MidiEventsPerFrame);
+                Assert.Equal(1500, config.MidiRetransmitAfterMs);
+                Assert.Equal(30, config.MidiAckTimeoutSeconds);
+                Assert.True(config.MidiFallbackToKeyboard);
+                Assert.DoesNotContain("UsesMidiIngress", System.IO.File.ReadAllText(path));
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void ApplyLimits_LeavesDefaultsUntouched()
         {
             var config = new Config

@@ -70,6 +70,11 @@
 
                 <!-- Bridge control -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Ingress" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
+                              Width="96" VerticalAlignment="Center" Margin="0,0,16,0"
+                              ToolTip="keyboard: typed into the VRChat window. midi: frames over the virtual MIDI port (VRChat started with --midi=&lt;port&gt;). Switches live, the world session stays."/>
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
                              Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
                     <TextBlock Text="{Binding BridgeStatus}" FontSize="12"
@@ -538,6 +543,63 @@
                                             HorizontalAlignment="Right"
                                             Padding="12,5" FontSize="12"
                                             ToolTip="Connect to the broker with the current (unsaved) values and report the result — the bridge is not started."/>
+                                </Grid>
+                            </GroupBox>
+
+                            <!-- Ingress -->
+                            <GroupBox Header="INGRESS">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Ingress Mode" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1"
+                                              ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
+                                              ToolTip="Transport at startup. keyboard: lines typed into the VRChat window. midi: frames over a virtual MIDI port (world with UdonMQTT 2.5+, VRChat started with --midi=&lt;port&gt;). The selector in the header switches the running bridge live."/>
+
+                                    <Label Grid.Row="0" Grid.Column="3" Content="MIDI Port" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="4" IsEditable="True"
+                                              ItemsSource="{Binding MidiPorts}"
+                                              Text="{Binding MidiDeviceName, UpdateSourceTrigger=LostFocus}"
+                                              ToolTip="MIDI output the bridge sends to (e.g. a loopMIDI port). VRChat must listen to the same port: --midi=&lt;name&gt;. Default: UdonMQTT"/>
+
+                                    <Label Grid.Row="2" Grid.Column="0" Content="MIDI Events per Frame" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1"
+                                             Text="{Binding MidiEventsPerFrame, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Note/CC events per frame (147 payload bytes at 64). VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that. Default: 64, max 64"/>
+
+                                    <Label Grid.Row="2" Grid.Column="3" Content="MIDI Resend After (ms)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="4"
+                                             Text="{Binding MidiRetransmitAfterMs, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="A frame is resent when the world's MRDY says it is missing and the frame is at least this old. Must stay above the world's 1 s MRDY interval. Default: 1500, min 1100"/>
+
+                                    <Label Grid.Row="4" Grid.Column="0" Content="MIDI ACK Timeout (sec)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                             Text="{Binding MidiAckTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="A line is dropped when the world gives no sign of life (MACK, MNAK or MRDY) for this long. Default: 30, min 5"/>
+
+                                    <CheckBox Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center"
+                                              Content="Fall back to keyboard when MIDI fails"
+                                              IsChecked="{Binding MidiFallbackToKeyboard}"
+                                              ToolTip="When frames stop reaching VRChat while the world answers (VRChat's MIDI reader died, port muted), type until the next VRChat client starts, then use MIDI again. Default: on"/>
+
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.5 or newer. Rate limiting below applies to typed lines; line pacing applies to both."/>
                                 </Grid>
                             </GroupBox>
 

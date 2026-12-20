@@ -34,6 +34,38 @@ namespace UdonMQTT_Bridge.ViewModels
             private set => SetField(ref _bridgeStatus, value);
         }
 
+        // ── Ingress transport (switchable while running, keeps the world session) ──
+        public IReadOnlyList<string> IngressModes { get; } = new[] { "keyboard", "midi" };
+
+        private string _ingressMode = "keyboard";
+        public string IngressMode
+        {
+            get => _ingressMode;
+            set
+            {
+                if (value == null || !SetField(ref _ingressMode, value)) return;
+                if (_service.IsRunning) _service.SetIngressMode(value);
+                PersistIngressMode(value);
+            }
+        }
+
+        // Saves only IngressMode to disk, so pending edits in the settings tab stay unsaved.
+        private void PersistIngressMode(string mode)
+        {
+            try
+            {
+                var disk = new UdonMQTT.Config().LoadOrCreateConfig(ConfigService.ConfigFilePath);
+                if (disk.IngressMode == mode) return;
+                disk.IngressMode = mode;
+                disk.SaveConfig(disk, ConfigService.ConfigFilePath);
+                Settings.SyncIngressMode(mode);
+            }
+            catch (Exception ex)
+            {
+                BridgeStatus = $"Could not save the ingress mode: {ex.Message}";
+            }
+        }
+
         // ── Commands ──────────────────────────────────────────────────────────
         public RelayCommand StartCommand { get; }
         public RelayCommand StopCommand { get; }
@@ -50,6 +82,12 @@ namespace UdonMQTT_Bridge.ViewModels
 
             // Wire service events
             _service.LogLine += line => Debug.AddLogLine(line);
+            _ingressMode = config.UsesMidiIngress ? "midi" : "keyboard";
+            _service.IngressModeChanged += (mode, automatic) => Application.Current.Dispatcher.Invoke(() =>
+            {
+                // a remote switch (MQTT) lands here too and is kept; the MIDI fallback is shown, not saved
+                if (SetField(ref _ingressMode, mode, nameof(IngressMode)) && !automatic) PersistIngressMode(mode);
+            });
 
             _service.Started += (_, _) => Application.Current.Dispatcher.Invoke(() =>
             {

@@ -165,6 +165,16 @@ namespace UdonMQTT
             "Total number of BADLINE reports from the world (corrupt/dropped keyboard lines), by stage.",
             new CounterConfiguration { LabelNames = new[] { "stage" } });
 
+        private static readonly Counter VrchatMidiErrorsTotal = Metrics.CreateCounter(
+            "udonmqtt_vrchat_midi_errors_total",
+            "MIDI errors VRChat logged: 'read' = exception in its MIDI input update (VRCMidiHandler / VRCPortMidi), 'open' = MIDI device could not be opened.",
+            new CounterConfiguration { LabelNames = new[] { "kind" } });
+
+        private static readonly Counter MidiFramesTotal = Metrics.CreateCounter(
+            "udonmqtt_midi_frames_total",
+            "MIDI ingress frames by outcome: acked, resent (lost, sent again after MRDY), nak (arrived corrupt), failed (line dropped).",
+            new CounterConfiguration { LabelNames = new[] { "result" } });
+
         // Log / error tracking
         private static readonly Counter LogLinesProcessedTotal = Metrics.CreateCounter(
             "udonmqtt_log_lines_processed_total",
@@ -406,6 +416,10 @@ namespace UdonMQTT
             WorldBadlinesTotal.WithLabels(string.IsNullOrEmpty(stage) ? "unknown" : stage).Inc();
             Interlocked.Increment(ref badlinesPlainTotal);
         }
+
+        public static void IncrementVrchatMidiError(string kind) => VrchatMidiErrorsTotal.WithLabels(kind).Inc();
+
+        public static void IncrementMidiFrames(string result) => MidiFramesTotal.WithLabels(result).Inc();
 
         public static void IncrementCommandRejectedStaleKey()
         {

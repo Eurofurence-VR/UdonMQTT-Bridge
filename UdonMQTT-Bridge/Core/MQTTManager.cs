@@ -22,6 +22,8 @@ namespace UdonMQTT
         private string baseTopic;
         private string joinWorldTopic;
         private string bridgeStateTopic;
+        // Remote ingress switch: payload "midi" or "keyboard" (non-retained only)
+        private string ingressSetTopic;
         private string bridgeDroppedTopic;
         private int maxMessageSizeBytes;
         private bool debugMode;
@@ -46,6 +48,7 @@ namespace UdonMQTT
             joinWorldTopic = _config.JoinWorldTopic;
             bridgeStateTopic = baseTopic + "/bridge/state";
             bridgeDroppedTopic = baseTopic + "/bridge/dropped";
+            ingressSetTopic = baseTopic + "/bridge/ingress/set";
             maxMessageSizeBytes = _config.MaxMessageSizeBytes;
             debugMode = _config.DebugMode;
 
@@ -54,11 +57,25 @@ namespace UdonMQTT
             mqttOptions = BuildClientOptions(_config);
 
             mqttClient.ConnectedAsync += OnConnectedAsync;
+            keyboardManager.IngressModeChanged += (mode, automatic) =>
+            {
+                if (mqttClient.IsConnected && !stopping) _ = PublishBridgeState("online");
+            };
 
             mqttClient.ApplicationMessageReceivedAsync += async e =>
             {
                 string topic = e.ApplicationMessage.Topic;
                 var sequence = e.ApplicationMessage.Payload;
+                if (topic == ingressSetTopic)
+                {
+                    if (!e.ApplicationMessage.Retain)
+                    {
+                        string mode = Encoding.UTF8.GetString(sequence.ToArray()).Trim();
+                        if (!keyboardManager.SetIngressMode(mode))
+                            Console.WriteLine($"[WARN] Ignoring ingress switch to '{mode}' (expected 'midi' or 'keyboard').");
+                    }
+                    return;
+                }
                 byte[] payload;
                 if (sequence.IsSingleSegment)
                 {
@@ -154,6 +171,10 @@ namespace UdonMQTT
                     }
                 }
 
+                var ingressResult = await SubscribeQos1(ingressSetTopic);
+                if (!SubscribeGranted(ingressResult, ingressSetTopic))
+                    Console.WriteLine($"[WARN] Broker refused {ingressSetTopic} - the ingress can only be switched locally.");
+
                 await PublishBridgeState("online");
             }
             catch (Exception ex)
@@ -224,6 +245,7 @@ namespace UdonMQTT
                 {
                     state,
                     session = sessionId,
+                    ingress = keyboardManager.IngressMode,
                     version = BridgeVersion,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 });
