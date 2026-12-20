@@ -73,7 +73,8 @@
                     <TextBlock Text="Ingress" FontSize="12" Foreground="{StaticResource MutedBrush}"
                                VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <ComboBox ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
-                              Width="96" VerticalAlignment="Center" Margin="0,0,16,0"
+                              Width="104" Padding="8,4,26,4" FontSize="12" MinHeight="0"
+                              VerticalAlignment="Center" Margin="0,0,16,0"
                               ToolTip="keyboard: typed into the VRChat window. midi: frames over the virtual MIDI port (VRChat started with --midi=&lt;port&gt;). Switches live, the world session stays."/>
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
                              Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
@@ -425,33 +426,42 @@
                     </Border>
 
                     <!-- ── Log lines ── -->
-                    <ScrollViewer Grid.Row="2"
-                                  x:Name="LogScrollViewer"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Auto"
-                                  Background="#0C1220">
-                        <ItemsControl x:Name="LogItemsControl"
-                                      ItemsSource="{Binding LogLinesView}"
-                                      Padding="12,8"
-                                      VirtualizingPanel.IsVirtualizing="True"
-                                      VirtualizingPanel.VirtualizationMode="Recycling">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}"
-                                               FontFamily="Consolas"
-                                               FontSize="12"
-                                               Foreground="{Binding Converter={StaticResource LogLineBrush}}"
-                                               TextWrapping="NoWrap"
-                                               Margin="0,1"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <!-- The ScrollViewer lives inside the ItemsControl's template with content
+                         scrolling, so the VirtualizingStackPanel realizes only the visible lines. -->
+                    <ItemsControl Grid.Row="2"
+                                  x:Name="LogItemsControl"
+                                  ItemsSource="{Binding LogLinesView}"
+                                  Background="#0C1220"
+                                  VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  ScrollViewer.CanContentScroll="True">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer x:Name="LogScrollViewer"
+                                              CanContentScroll="True"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              Background="{TemplateBinding Background}">
+                                    <ItemsPresenter Margin="12,8"/>
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}"
+                                           FontFamily="Consolas"
+                                           FontSize="12"
+                                           Foreground="{Binding Converter={StaticResource LogLineBrush}}"
+                                           TextWrapping="NoWrap"
+                                           Margin="0,1"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                 </Grid>
             </TabItem>
@@ -569,7 +579,7 @@
                                     <Label Grid.Row="0" Grid.Column="0" Content="Ingress Mode" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="1"
                                               ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
-                                              ToolTip="Transport at startup. keyboard: lines typed into the VRChat window. midi: frames over a virtual MIDI port (world with UdonMQTT 2.5+, VRChat started with --midi=&lt;port&gt;). The selector in the header switches the running bridge live."/>
+                                              ToolTip="Transport at startup. keyboard: lines typed into the VRChat window. midi: frames over a virtual MIDI port (world with UdonMQTT 2.5+, VRChat started with --midi=&lt;port&gt;). The selector in the header switches the running bridge live. Default: midi (a config from before 1.4 stays on keyboard)"/>
 
                                     <Label Grid.Row="0" Grid.Column="3" Content="MIDI Port" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="4" IsEditable="True"
@@ -585,7 +595,7 @@
                                     <Label Grid.Row="2" Grid.Column="3" Content="MIDI Resend After (ms)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="4"
                                              Text="{Binding MidiRetransmitAfterMs, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="A frame is resent when the world's MRDY says it is missing and the frame is at least this old. Must stay above the world's 1 s MRDY interval. Default: 1500, min 1100"/>
+                                             ToolTip="A frame is resent when two of the world's MRDY lines say it is missing and the frame is at least this old. Must stay above the world's 1 s MRDY interval. Default: 1500, min 1100"/>
 
                                     <Label Grid.Row="4" Grid.Column="0" Content="MIDI ACK Timeout (sec)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="4" Grid.Column="1"
@@ -595,7 +605,7 @@
                                     <CheckBox Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center"
                                               Content="Fall back to keyboard when MIDI fails"
                                               IsChecked="{Binding MidiFallbackToKeyboard}"
-                                              ToolTip="When frames stop reaching VRChat while the world answers (VRChat's MIDI reader died, port muted), type until the next VRChat client starts, then use MIDI again. Default: on"/>
+                                              ToolTip="When frames stop reaching VRChat while the world answers (VRChat's MIDI reader died, port muted), type until the next VRChat client starts, then use MIDI again. Off: lines wait for MIDI, or are dropped once VRChat logged a MIDI read error. Default: off"/>
 
                                     <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                                Foreground="{StaticResource MutedBrush}"

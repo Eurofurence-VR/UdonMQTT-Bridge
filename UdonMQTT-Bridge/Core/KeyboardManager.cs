@@ -539,6 +539,15 @@ namespace UdonMQTT
             return records > 0 ? sb.ToString() : null;
         }
 
+        // Debug lines carry a bounded preview: a full container is up to MaxBatchContainerBytes of
+        // payload, which bloats the log file and the console view at message rate.
+        private const int DebugPreviewChars = 120;
+
+        internal static string Preview(string container) =>
+            container.Length <= DebugPreviewChars
+                ? container
+                : $"{container.Substring(0, DebugPreviewChars)}... ({container.Length} chars)";
+
         // ── Typing ─────────────────────────────────────────────────────────────────
 
         private bool PostChar(IntPtr hWnd, char c)
@@ -744,7 +753,7 @@ namespace UdonMQTT
                 var midi = _useMidi ? _midi : null;
                 if (midi != null)
                 {
-                    if (debugMode) Console.WriteLine($"[DEBUG] MIDI line: {container}");
+                    if (debugMode) Console.WriteLine($"[DEBUG] MIDI line: {Preview(container)}");
                     bool sent = midi.SendLine(Encoding.UTF8.GetBytes(container), cts,
                         () => Volatile.Read(ref _resetGeneration) == gen);
                     if (sent || !midi.LastFailureUnreachable || !_config.MidiFallbackToKeyboard)
@@ -771,7 +780,7 @@ namespace UdonMQTT
                     WaitForLineSlot();
                 }
 
-                if (debugMode) Console.WriteLine($"[DEBUG] Typing line: {container}");
+                if (debugMode) Console.WriteLine($"[DEBUG] Typing line: {Preview(container)}");
 
                 if (TypeLine(hWnd, Convert.ToBase64String(Encoding.UTF8.GetBytes(container)), cts))
                 {

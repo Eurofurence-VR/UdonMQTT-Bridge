@@ -28,18 +28,36 @@ namespace UdonMQTT_Bridge
                     SettingsPasswordBox.Password = _vm.Settings.Password;
             };
 
-            // Wire auto-scroll: whenever LogLines changes, scroll to the bottom
+            // Wire auto-scroll: whenever a batch of log lines lands, scroll to the bottom
             _vm.Debug.LogLines.CollectionChanged += OnLogLinesChanged;
+        }
+
+        private ScrollViewer? _logScrollViewer;
+
+        private ScrollViewer? LogScrollViewer
+        {
+            get
+            {
+                if (_logScrollViewer == null)
+                {
+                    LogItemsControl.ApplyTemplate();
+                    _logScrollViewer = LogItemsControl.Template?.FindName("LogScrollViewer", LogItemsControl) as ScrollViewer;
+                }
+                return _logScrollViewer;
+            }
         }
 
         private void OnLogLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             if (!_vm.Debug.AutoScroll) return;
-            if (e.Action != NotifyCollectionChangedAction.Add) return;
+            // batches arrive as one Reset; Add covers single appends
+            if (e.Action != NotifyCollectionChangedAction.Add && e.Action != NotifyCollectionChangedAction.Reset) return;
+            var scroll = LogScrollViewer;
+            if (scroll == null) return;
 
-            // Scroll the ScrollViewer to the bottom on next render pass
-            LogScrollViewer.Dispatcher.InvokeAsync(
-                () => LogScrollViewer.ScrollToBottom(),
+            // Scroll to the bottom on the next render pass
+            scroll.Dispatcher.InvokeAsync(
+                () => scroll.ScrollToBottom(),
                 System.Windows.Threading.DispatcherPriority.Background);
         }
 

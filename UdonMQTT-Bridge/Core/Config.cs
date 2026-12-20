@@ -48,7 +48,8 @@ namespace UdonMQTT
         public int MidiEventsPerFrame { get; set; }
         public int MidiRetransmitAfterMs { get; set; }
         public int MidiAckTimeoutSeconds { get; set; }
-        // Frames stop reaching VRChat (its MIDI reader died, port muted): type on until the next VRChat client
+        // Opt-in: when frames stop reaching VRChat (its MIDI reader died, port muted), type on until the next
+        // VRChat client. Off: lines wait for MIDI (or are dropped once VRChat logged a MIDI read error).
         public bool MidiFallbackToKeyboard { get; set; }
 
         [System.Text.Json.Serialization.JsonIgnore]
@@ -91,12 +92,12 @@ namespace UdonMQTT
                 PingTimeoutSeconds = 35,                // 3 missed 10 s pings + margin
                 DebugMode = false,
                 AutoStartOnLaunch = false,
-                IngressMode = "keyboard",
+                IngressMode = "midi",                   // a config file without the field predates MIDI and stays on keyboard
                 MidiDeviceName = "UdonMQTT",
                 MidiEventsPerFrame = 64,                // VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that
                 MidiRetransmitAfterMs = 1500,           // above the world's 1 s MRDY interval, so an MRDY that crossed the frame never resends it
                 MidiAckTimeoutSeconds = 30,
-                MidiFallbackToKeyboard = true
+                MidiFallbackToKeyboard = false
             };
         }
 
@@ -308,7 +309,8 @@ namespace UdonMQTT
 
             if (string.IsNullOrWhiteSpace(config.IngressMode))
             {
-                config.IngressMode = defaultConfig.IngressMode;
+                // a file from before 1.4 had keyboard as its only transport: an update must not switch it to MIDI
+                config.IngressMode = rawDoc != null ? "keyboard" : defaultConfig.IngressMode;
                 changed = true;
             }
 

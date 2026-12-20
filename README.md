@@ -9,8 +9,8 @@ UdonMQTT is a bidirectional MQTT bridge for VRChat worlds, enabling real-time co
 Because VRChat's Udon runtime is heavily sandboxed (no sockets, no HTTP), UdonMQTT uses two OS-level channels to move data in and out of the game:
 
 - **Ingress** (External → VRChat), one of two transports, switchable while running:
-  - **MIDI**: frames of Note On / Note Off / Control Change events over a virtual MIDI port that VRChat listens to (`--midi=<port>`) - about 4-28x the default keyboard budget (depends on the frame rate). See [MIDI Ingress](#midi-ingress).
-  - **Keyboard**: characters sent to the VRChat window as standard Win32 messages via `PostMessage(WM_CHAR)` - see [docs/keyboard-ingress.md](docs/keyboard-ingress.md) for the full character-delivery semantics (Unity `Input.inputString` frame lifetime, buffering, limits, focus behavior), or [docs/keyboard-ingress-flow.html](docs/keyboard-ingress-flow.html) for a visual end-to-end flow diagram of the whole pipeline
+  - **MIDI** (the default): frames of Note On / Note Off / Control Change events over a virtual MIDI port that VRChat listens to (`--midi=<port>`) - about 4-28x the default keyboard budget (depends on the frame rate). See [MIDI Ingress](#midi-ingress).
+  - **Keyboard** (for worlds before UdonMQTT 2.5): characters sent to the VRChat window as standard Win32 messages via `PostMessage(WM_CHAR)` - see [docs/keyboard-ingress.md](docs/keyboard-ingress.md) for the full character-delivery semantics (Unity `Input.inputString` frame lifetime, buffering, limits, focus behavior), or [docs/keyboard-ingress-flow.html](docs/keyboard-ingress-flow.html) for a visual end-to-end flow diagram of the whole pipeline
 - **Egress** (VRChat → External): VRChat log file tailing (`Debug.Log` as a write-only serial port)
 
 UdonMQTT-Bridge adds:
@@ -29,16 +29,17 @@ UdonMQTT-Bridge adds:
 - [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (Desktop)
 - VRChat running locally (for log parsing and keyboard events)
 - An accessible MQTT broker
-- For MIDI ingress: a virtual MIDI port (e.g. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with feedback detection off), VRChat started with `--midi=<port>`, and a world with UdonMQTT 2.5 or newer
+- For MIDI ingress (the default): a virtual MIDI port (e.g. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with feedback detection off, see [MIDI Ingress](#midi-ingress)), VRChat started with `--midi=<port>`, and a world with UdonMQTT 2.5 or newer. Worlds before UdonMQTT 2.5 need `IngressMode` `keyboard`
 
 ---
 
 ## Getting Started
 
 1. Download the latest release and run `UdonMQTT-Bridge.exe`.
-2. Open the **Settings** tab and configure your MQTT broker address, port, credentials, and topics.
-3. Click **Save**, then switch to the **Status** tab and click **Start**.
-4. The status cards update every 2 seconds. Console output appears in the log panel below.
+2. Create the loopMIDI port `UdonMQTT` with feedback detection off and start VRChat with `--midi=UdonMQTT` ([MIDI Ingress](#midi-ingress)). For a world before UdonMQTT 2.5, pick `keyboard` in the header's **Ingress** selector instead.
+3. Open the **Settings** tab and configure your MQTT broker address, port, credentials, and topics.
+4. Click **Save**, then switch to the **Status** tab and click **Start**.
+5. The status cards update every 2 seconds. Console output appears in the log panel below.
 
 Configuration is stored at `%LOCALAPPDATA%\UdonMQTT\mqtt_config.json` and is created automatically with defaults on first run.
 
@@ -88,7 +89,7 @@ The **Ingress** selector in the header switches the running bridge between keybo
 
 ## Security
 
-- **Connection key rotation**: UdonMQTT generates a random 4-character alphanumeric key, rotated on a configurable interval with a grace period for the old key. Log commands must include the current key to be processed, preventing stale log replay.
+- **Connection key rotation**: the bridge generates a random key `<session>-<key>` (4 + 8 alphanumeric characters), rotated on a configurable interval with a grace period for the old key. Log commands must include the current key to be processed, preventing stale log replay. The session part stays the same across rotations and changes with every bridge session.
 - **Topic restriction**: All MQTT operations are restricted to the configured `BaseTopic` prefix. Publishing or subscribing to topics outside this prefix (or under the reserved `bridge/` subtopic) is rejected.
 - **User whitelist**: The in-world UdonSharp behaviour only activates for players listed in `whitelistedUsers`. For all other players, the GameObject is disabled entirely.
 
@@ -99,21 +100,29 @@ The **Ingress** selector in the header switches the running bridge between keybo
 - **Reconnect backoff**: broker reconnection is single-flight with exponential backoff + jitter (1 s → 60 s cap). Subscriptions are re-established on every successful (re)connect — never in the disconnect path — and use QoS 1.
 - **Bridge status topic + Last Will**: the bridge publishes retained JSON status to `<BaseTopic>/bridge/state` (`{"state":"online","session":…,"version":…}`). The broker's Last Will flips it to `{"state":"offline"}` the moment the bridge dies ungracefully, so external watchdogs see outages without the bridge's cooperation.
 - **Ping timeout**: the world pings ~every 10 s; if pings stop for `PingTimeoutSeconds` the world is marked disconnected (and reconnected automatically when pings resume within the same session).
+- **Bridge restart**: a restarted bridge has no subscriptions, while a world that never missed a pong still counts on its old ones. A world with UdonMQTT 2.5.1 or newer sees the new session part of the key in the first PONG and has its consumers subscribe again within about a second. An older world gives no ONLINE after that PONG; the bridge then withholds PONGs for 16 s, the world runs into its 15 s pong timeout, and its reconnect re-subscribes every consumer (about 30 s after the restart in all).
 - **Drop notices**: inbound MQTT messages over `MaxMessageSizeBytes` trigger a JSON notice on `<BaseTopic>/bridge/dropped` so the producer can detect the misconfiguration.
 
 ## MIDI Ingress
 
-With `IngressMode` `midi` the bridge sends each TB2 line as frames over a MIDI output instead of typing it. The world's `UdonMQTTMidiIngress` (part of the UdonMQTT Manager prefab since UdonMQTT 2.5) reassembles the lines and hands them to the same record parser the keyboard channel uses, so the world accepts both transports at any time.
+With `IngressMode` `midi` (the default for a new configuration) the bridge sends each TB2 line as frames over a MIDI output instead of typing it. The world's `UdonMQTTMidiIngress` (part of the UdonMQTT Manager prefab since UdonMQTT 2.5) reassembles the lines and hands them to the same record parser the keyboard channel uses, so the world accepts both transports at any time.
 
 **Setup**
 
-1. Create a virtual MIDI port, e.g. a loopMIDI port named `UdonMQTT`. **Turn loopMIDI's feedback detection off**: under this traffic it mutes the port and every frame is lost until it is unmuted.
-2. Start VRChat with `--midi=UdonMQTT` (VRChat opens the first input whose name contains that text). The bridge checks the argument in the log and warns when it is missing or names another port.
-3. Set `IngressMode` to `midi` and `MidiDeviceName` to the port (Settings tab, `--ingress-mode midi`, or the header selector).
+1. Install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html). On its **Setup** tab type `UdonMQTT` as the new port name (1) and click **+** (2); the port appears in the list (3).
 
-**Frames and flow control** - a frame is a Control Change header (sequence number, length, start/end of line), Note On / Note Off events carrying 19 payload bits each, and a Control Change trailer with a Fletcher-16 checksum. VRChat's PortMidi adapter reads at most 128 events per frame and overruns its buffer beyond that, so a frame holds at most 64 events (147 payload bytes) and only one frame is in flight. The world acknowledges in the log: `[UdonMQTT] MACK <seq>` (accepted), `MNAK <seq>` (arrived corrupt, sent again at once) and, after a second without traffic, `MRDY <seq>` (its last accepted frame). A frame is resent only when an MRDY says it is missing and it is older than `MidiRetransmitAfterMs`, so a frame and its resend can never wait in VRChat together. Throughput follows the frame rate: one frame per rendered frame (about 2.7 KB/s at 20 fps, 13-17 KB/s unlocked).
+   ![loopMIDI Setup tab: the UdonMQTT port](docs/images/loopmidi-port.png)
 
-**When MIDI fails** - after a PortMidi overrun (another MIDI sender on the port, heavy MIDI input) VRChat logs `Index was outside the bounds of the array` from `VRCMidiHandler.Update` and its MIDI reader stays dead until the client restarts. The bridge recognises VRChat's MIDI errors in the log (warning + `udonmqtt_vrchat_midi_errors_total`). With `MidiFallbackToKeyboard` on, it switches to typing as soon as frames stop reaching VRChat while the world still answers, types the interrupted line, and returns to MIDI when the next VRChat client starts. The fallback is shown in the header but not saved.
+2. On the **Advanced** tab untick **Feedback-Detection**. Under this traffic it mutes the port, and every frame is lost until the port is unmuted.
+
+   ![loopMIDI Advanced tab: Feedback-Detection off](docs/images/loopmidi-feedback-off.png)
+
+3. Start VRChat with `--midi=UdonMQTT` (VRChat opens the first input whose name contains that text). The bridge checks the argument in the log and warns when it is missing or names another port.
+4. `IngressMode` `midi` and `MidiDeviceName` `UdonMQTT` are the defaults of a new configuration. A configuration from before 1.4 stays on `keyboard`: switch it in the header selector, the Settings tab or with `--ingress-mode midi`.
+
+**Frames and flow control** - a frame is a Control Change header (sequence number, length, start/end of line), Note On / Note Off events carrying 19 payload bits each, and a Control Change trailer with a Fletcher-16 checksum. VRChat's PortMidi adapter reads at most 128 events per frame and overruns its buffer beyond that, so a frame holds at most 64 events (147 payload bytes) and only one frame is in flight. The world acknowledges in the log: `[UdonMQTT] MACK <seq>` (accepted), `MNAK <seq>` (arrived corrupt, sent again at once) and, after a second without traffic, `MRDY <seq>` (its last accepted frame). A frame is resent only when two MRDY lines say it is missing and it is older than `MidiRetransmitAfterMs`: after a frame time hike the world's first MRDY can come before VRChat hands over the events that waited during the hike, and the frame's MACK follows right after it. A duplicate that still gets through is acknowledged again and dropped by its sequence number, and a frame plus its resend stay within VRChat's 128 events. Throughput follows the frame rate: one frame per rendered frame (about 2.7 KB/s at 20 fps, 13-17 KB/s unlocked).
+
+**When MIDI fails** - after a PortMidi overrun (another MIDI sender on the port, heavy MIDI input) VRChat logs `Index was outside the bounds of the array` from `VRCMidiHandler.Update`, loses the events of that read, and its MIDI reader can stay dead until the client restarts. The bridge recognises VRChat's MIDI errors in the log (warning + `udonmqtt_vrchat_midi_errors_total`). The keyboard fallback is opt-in (`MidiFallbackToKeyboard`, off by default). Turned on, it switches to typing as soon as frames stop reaching VRChat while the world still answers, types the interrupted line, and returns to MIDI when the next VRChat client starts; the fallback is shown in the header but not saved. Turned off, a line waits until MIDI works again (port unmuted, VRChat restarted with `--midi`); once VRChat logged a MIDI read error, lines that do not get through are dropped.
 
 **Remote switch** - a non-retained message `midi` or `keyboard` on `<BaseTopic>/bridge/ingress/set` switches the running bridge (every bridge on that base topic); the current transport is the `ingress` field of `<BaseTopic>/bridge/state`.
 
@@ -168,12 +177,12 @@ Defaults written on first run:
 | `MaxBatchContainerBytes` | `1200` | TB2 batch budget per keyboard line, in framed-record UTF-8 bytes (clamped to ≤ 4106) |
 | `MaxRecordsPerLine` | `16` | Maximum TB2 records per keyboard line (clamped to ≤ 64, the world's armor) |
 | `MaxRecordsPerConnectionPerLine` | `2` | Per-connection record cap per line (keeps consumer NetworkCalling relays under their rate caps) |
-| `IngressMode` | `keyboard` | `keyboard` (typed into the VRChat window) or `midi` (frames over `MidiDeviceName`); switchable while running |
+| `IngressMode` | `midi` | `midi` (frames over `MidiDeviceName`) or `keyboard` (typed into the VRChat window); switchable while running. A config file from before 1.4 without this field stays on `keyboard` |
 | `MidiDeviceName` | `UdonMQTT` | MIDI output for the MIDI ingress; VRChat must run with `--midi=<this name>` |
 | `MidiEventsPerFrame` | `64` | Events per MIDI frame (clamped to 3..64: a frame plus its resend must stay within VRChat's 128-event read) |
-| `MidiRetransmitAfterMs` | `1500` | A frame is resent when the world's MRDY reports it missing and it is at least this old (min 1100, above the world's 1 s MRDY interval) |
+| `MidiRetransmitAfterMs` | `1500` | A frame is resent when two of the world's MRDY lines report it missing and it is at least this old (min 1100, above the world's 1 s MRDY interval) |
 | `MidiAckTimeoutSeconds` | `30` | A line is dropped when the world shows no sign of life for this long (min 5) |
-| `MidiFallbackToKeyboard` | `true` | Type when MIDI frames stop reaching VRChat, until the next VRChat client starts |
+| `MidiFallbackToKeyboard` | `false` | Opt-in: type when MIDI frames stop reaching VRChat, until the next VRChat client starts |
 | `DebugMode` | `false` | Enable verbose debug output |
 | `AutoStartOnLaunch` | `false` | Start bridge automatically on app launch |
 

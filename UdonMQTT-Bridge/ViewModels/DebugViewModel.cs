@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
@@ -12,7 +14,18 @@ namespace UdonMQTT_Bridge.ViewModels
     {
         private readonly Func<bool> _isBridgeRunning;
         private readonly DispatcherTimer _timer;
+        private readonly DispatcherTimer _logTimer;
         private const int MaxLogLines = 500;
+
+        // Console lines arrive on worker threads at message rate (two per forwarded message with
+        // DebugMode on); the UI takes them in batches so the dispatcher sees a few operations per
+        // second instead of one per line.
+        private readonly ConcurrentQueue<string> _pendingLog = new();
+        private static readonly TimeSpan LogFlushInterval = TimeSpan.FromMilliseconds(250);
+
+        // Text layout of a multi-KB line costs the UI thread on every rebuild of the view; the
+        // log file keeps the full line.
+        private const int MaxDisplayChars = 400;
 
         // Last-PING staleness threshold for the UI highlight only — the engine-side
         // disconnect decision uses Config.PingTimeoutSeconds.
@@ -93,7 +106,7 @@ namespace UdonMQTT_Bridge.ViewModels
         public bool HasSubscriptions { get => _hasSubscriptions; private set => SetField(ref _hasSubscriptions, value); }
 
         // ── Log ───────────────────────────────────────────────────────────────
-        public ObservableCollection<string> LogLines { get; } = new();
+        public LogLineCollection LogLines { get; } = new();
         public ICollectionView LogLinesView { get; }
 
         private string _logFilter = "";
@@ -132,21 +145,32 @@ namespace UdonMQTT_Bridge.ViewModels
             _timer.Tick += (_, _) => RefreshMetrics();
             _timer.Start();
 
+            _logTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = LogFlushInterval };
+            _logTimer.Tick += (_, _) => FlushLog();
+            _logTimer.Start();
+
             ClearLogCommand = new RelayCommand(() => LogLines.Clear());
             RefreshNowCommand = new RelayCommand(RefreshMetrics);
             CopyLogCommand = new RelayCommand(CopyLog);
             OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
         }
 
-        /// <summary>Called by MainViewModel when the bridge emits a console line.</summary>
+        /// <summary>Called by MainViewModel when the bridge emits a console line; any thread.</summary>
         public void AddLogLine(string line)
         {
-            Application.Current.Dispatcher.InvokeAsync(() =>
-            {
-                LogLines.Add(line);
-                while (LogLines.Count > MaxLogLines)
-                    LogLines.RemoveAt(0);
-            });
+            if (line.Length > MaxDisplayChars)
+                line = line.Substring(0, MaxDisplayChars) + $"... ({line.Length} chars)";
+            _pendingLog.Enqueue(line);
+            // a UI thread that cannot keep up keeps only what the view would show
+            while (_pendingLog.Count > MaxLogLines && _pendingLog.TryDequeue(out _)) { }
+        }
+
+        private void FlushLog()
+        {
+            if (_pendingLog.IsEmpty) return;
+            var batch = new List<string>();
+            while (_pendingLog.TryDequeue(out var line)) batch.Add(line);
+            LogLines.AppendCapped(batch, MaxLogLines);
         }
 
         private void CopyLog()
@@ -239,6 +263,34 @@ namespace UdonMQTT_Bridge.ViewModels
             }
         }
 
-        public void Dispose() => _timer.Stop();
+        public void Dispose()
+        {
+            _timer.Stop();
+            _logTimer.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Log buffer that takes a batch of lines with one Reset notification instead of one
+    /// Add (and one Remove for the trimmed head) per line.
+    /// </summary>
+    public sealed class LogLineCollection : ObservableCollection<string>
+    {
+        public void AppendCapped(IReadOnlyList<string> lines, int max)
+        {
+            if (lines.Count == 0) return;
+            CheckReentrancy();
+            int start = Math.Max(0, lines.Count - max);
+            for (int i = start; i < lines.Count; i++) Items.Add(lines[i]);
+            int excess = Items.Count - max;
+            if (excess > 0)
+            {
+                if (Items is List<string> list) list.RemoveRange(0, excess);
+                else for (int i = 0; i < excess; i++) Items.RemoveAt(0);
+            }
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        }
     }
 }
