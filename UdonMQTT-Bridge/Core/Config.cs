@@ -41,6 +41,19 @@ namespace UdonMQTT
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
 
+        // "keyboard" types each line into the VRChat window; "midi" sends it as frames over a virtual MIDI port
+        // (the world needs an UdonMQTTMidiIngress, VRChat runs with --midi=<MidiDeviceName>)
+        public string IngressMode { get; set; }
+        public string MidiDeviceName { get; set; }
+        public int MidiEventsPerFrame { get; set; }
+        public int MidiRetransmitAfterMs { get; set; }
+        public int MidiAckTimeoutSeconds { get; set; }
+        // Frames stop reaching VRChat (its MIDI reader died, port muted): type on until the next VRChat client
+        public bool MidiFallbackToKeyboard { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool UsesMidiIngress =>string.Equals(IngressMode, "midi", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>
         /// Central place for all default values.
         /// When adding new config properties, define their defaults here.
@@ -60,7 +73,7 @@ namespace UdonMQTT
                 IgnoreCertErrors = false,
                 LogparserIntervalMS = 50,
                 ChunkIntervalMS = 16,
-                ChunkSize = 128,
+                ChunkSize = 16,                         // VRChat on Unity 6 drops anything past ~16 chars of one WM_CHAR burst
                 KeyUpdateIntervalMinutes = 1,
                 KeyGracePeriodMinutes = 1,
                 PrometheusMetricsHost = "127.0.0.1",
@@ -77,7 +90,13 @@ namespace UdonMQTT
                 MinVrcProcessSeconds = 20,
                 PingTimeoutSeconds = 35,                // 3 missed 10 s pings + margin
                 DebugMode = false,
-                AutoStartOnLaunch = false
+                AutoStartOnLaunch = false,
+                IngressMode = "keyboard",
+                MidiDeviceName = "UdonMQTT",
+                MidiEventsPerFrame = 64,                // VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that
+                MidiRetransmitAfterMs = 1500,           // above the world's 1 s MRDY interval, so an MRDY that crossed the frame never resends it
+                MidiAckTimeoutSeconds = 30,
+                MidiFallbackToKeyboard = true
             };
         }
 
@@ -287,6 +306,42 @@ namespace UdonMQTT
                 changed = true;
             }
 
+            if (string.IsNullOrWhiteSpace(config.IngressMode))
+            {
+                config.IngressMode = defaultConfig.IngressMode;
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(config.MidiDeviceName))
+            {
+                config.MidiDeviceName = defaultConfig.MidiDeviceName;
+                changed = true;
+            }
+
+            if (config.MidiEventsPerFrame <= 0)
+            {
+                config.MidiEventsPerFrame = defaultConfig.MidiEventsPerFrame;
+                changed = true;
+            }
+
+            if (config.MidiRetransmitAfterMs <= 0)
+            {
+                config.MidiRetransmitAfterMs = defaultConfig.MidiRetransmitAfterMs;
+                changed = true;
+            }
+
+            if (config.MidiAckTimeoutSeconds <= 0)
+            {
+                config.MidiAckTimeoutSeconds = defaultConfig.MidiAckTimeoutSeconds;
+                changed = true;
+            }
+
+            if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.MidiFallbackToKeyboard), out _))
+            {
+                config.MidiFallbackToKeyboard = defaultConfig.MidiFallbackToKeyboard;
+                changed = true;
+            }
+
             if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.DebugMode), out _))
             {
                 config.DebugMode = defaultConfig.DebugMode;
@@ -382,6 +437,32 @@ namespace UdonMQTT
             if (config.MaxBurstChars < config.ChunkSize)
             {
                 config.MaxBurstChars = config.ChunkSize;
+                changed = true;
+            }
+
+            // MIDI frames: VRChat's PortMidi adapter overruns its read buffer past 128 events per frame
+            if (config.MidiEventsPerFrame > MidiIngress.MaxEventsPerFrame)
+            {
+                config.MidiEventsPerFrame = MidiIngress.MaxEventsPerFrame;
+                changed = true;
+            }
+
+            if (config.MidiEventsPerFrame > 0 && config.MidiEventsPerFrame < MidiIngress.MinEventsPerFrame)
+            {
+                config.MidiEventsPerFrame = MidiIngress.MinEventsPerFrame;
+                changed = true;
+            }
+
+            // Above the world's 1 s MRDY interval: an MRDY written before a frame arrived must never resend it
+            if (config.MidiRetransmitAfterMs > 0 && config.MidiRetransmitAfterMs < 1100)
+            {
+                config.MidiRetransmitAfterMs = 1100;
+                changed = true;
+            }
+
+            if (config.MidiAckTimeoutSeconds > 0 && config.MidiAckTimeoutSeconds < 5)
+            {
+                config.MidiAckTimeoutSeconds = 5;
                 changed = true;
             }
 

@@ -29,6 +29,16 @@ namespace UdonMQTT_Bridge.Services
         /// <summary>Fired on any thread for every console line produced by the workers.</summary>
         public event Action<string>? LogLine;
 
+        /// <summary>Fired on any thread when the running bridge switched its ingress ("keyboard" / "midi");
+        /// the flag is true for the bridge's own MIDI fallback and its end.</summary>
+        public event Action<string, bool>? IngressModeChanged;
+
+        /// <summary>Current ingress of the running bridge, null while stopped.</summary>
+        public string? IngressMode => _keyboardManager?.IngressMode;
+
+        /// <summary>Switches the running bridge's ingress live; false when stopped or the mode is unknown.</summary>
+        public bool SetIngressMode(string mode) => _keyboardManager?.SetIngressMode(mode) ?? false;
+
         // ── Start ──────────────────────────────────────────────────────────────
         public void Start(UdonMQTT.Config config)
         {
@@ -59,6 +69,7 @@ namespace UdonMQTT_Bridge.Services
 
             // Initialise workers
             _keyboardManager = new UdonMQTT.KeyboardManager(config);
+            _keyboardManager.IngressModeChanged += (mode, automatic) => IngressModeChanged?.Invoke(mode, automatic);
             _mqttManager = new UdonMQTT.MQTTManager(_keyboardManager, config);
             _mqttManager.Connect();
 
@@ -98,6 +109,7 @@ namespace UdonMQTT_Bridge.Services
             _keyboardThread?.Join(TimeSpan.FromSeconds(5));
 
             _mqttManager?.Disconnect();
+            _keyboardManager?.Shutdown();
             UdonMQTT.PrometheusMetricsNet.StopServer();
 
             _cts.Dispose();

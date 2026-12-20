@@ -55,6 +55,24 @@ namespace UdonMQTT
         // Rate limit for stale-key warnings (they can arrive in bursts)
         private DateTime lastStaleKeyWarn = DateTime.MinValue;
 
+        // Tailing: Windows sends no reliable change notification while VRChat holds its log open (a
+        // FileSystemWatcher on Size/LastWrite fires about once a minute), so the loop blocks between size checks:
+        // every LogparserIntervalMS while idle, every millisecond on a high-resolution timer while a MIDI frame
+        // waits for its MACK. A sent frame, a new log file or a stop wakes it at once. One size check is a single
+        // GetFileSizeEx call; nothing spins.
+        private readonly AutoResetEvent logActivity = new AutoResetEvent(false);
+        private HighResolutionTimer fastTimer;
+        private readonly byte[] readBuffer = new byte[65536];
+
+        // VRChat's own MIDI errors. An exception is one "Error"/"Exception" line followed by its stack trace;
+        // a stack through VRCMidiHandler / VRCPortMidi is an error in VRChat's MIDI input. The known one is
+        // "Index was outside the bounds of the array" from VRCPortMidiInput.Update when more than 128 events
+        // wait in one frame (PortMidi buffer overrun).
+        private string lastLogErrorMessage = "";
+        private bool lastLogErrorCounted = true;
+        private DateTime lastMidiErrorWarn = DateTime.MinValue;
+        private int midiErrorsSinceWarn = 0;
+
         bool debugMode;
 
         public LogParser(KeyboardManager _keyboardManager, MQTTManager _mqttManager, Config _config)
@@ -70,6 +88,7 @@ namespace UdonMQTT
 
             GenerateConnectionKey(); // Initial connection key
             nextKeyUpdateTime = DateTime.Now + keyUpdateInterval; // Schedule the first rotation
+            keyboardManager.SetMidiFrameSentHandler(() => logActivity.Set());
         }
 
         void GenerateConnectionKey()
@@ -82,6 +101,20 @@ namespace UdonMQTT
             if (debugMode) Console.WriteLine($"[DEBUG] New log file created: {e.FullPath}");
             // A new log file was created, we will pick it up in the next Run loop iteration
             logFound = false;
+            logActivity.Set();
+        }
+
+        // Blocks until the next size check is due (see the tailing note above).
+        void WaitForLogActivity(CancellationToken cts)
+        {
+            if (keyboardManager.MidiAwaitingAck)
+            {
+                fastTimer ??= new HighResolutionTimer();
+                fastTimer.Start(1);
+                WaitHandle.WaitAny(new WaitHandle[] { logActivity, fastTimer, cts.WaitHandle });
+                return;
+            }
+            WaitHandle.WaitAny(new WaitHandle[] { logActivity, cts.WaitHandle }, logparserIntervalMS);
         }
 
         public void Run(CancellationToken cts)
@@ -192,6 +225,7 @@ namespace UdonMQTT
                                         currentLog = File.Open(newestLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                                         previousFileLength = currentLog.Length;
                                         logFound = true;
+                                        CheckMidiLaunchArgument(newestLog);
                                         PrometheusMetricsNet.SetLogfileFound(true);
                                         Console.WriteLine("Active VRChat log switched to: " + newestLog);
                                     }
@@ -237,41 +271,38 @@ namespace UdonMQTT
                     if (logFound && currentLog.Length > previousFileLength)
                     {
                         currentLog.Seek(previousFileLength, SeekOrigin.Begin);
-                        previousFileLength = currentLog.Length;
+                        long end = currentLog.Length;
 
-                        // Read bytes from the log.  Do not assume all lines are completely flushed at once
-                        while (currentLog.Position < previousFileLength)
+                        // Read blocks from the log. Do not assume all lines are completely flushed at once:
+                        // a partial line stays in 'bytes' until its "\r\n" arrives.
+                        while (previousFileLength < end)
                         {
-                            if (bytesOffset >= MAX_BYTES_PER_LINE)
+                            int n = currentLog.Read(readBuffer, 0, (int)Math.Min(readBuffer.Length, end - previousFileLength));
+                            if (n <= 0) break;
+                            previousFileLength += n;
+                            for (int k = 0; k < n; k++)
                             {
-                                // Line exceeds buffer, discard and skip to next line
-                                if (debugMode) Console.WriteLine($"[DEBUG] Log line exceeded {MAX_BYTES_PER_LINE} bytes, skipping.");
-                                bytesOffset = 0;
-                            }
-                            bytes[bytesOffset] = (byte)currentLog.ReadByte();
-                            if (bytes[bytesOffset] == lineSeparator[lineSeparator.Length - 1])
-                            {
-                                int tempOffset = bytesOffset;
-                                bool separatorMatch = true;
-                                for (int i = lineSeparator.Length - 1; i >= 0; i--)
-                                    if (tempOffset < 0 || bytes[tempOffset--] != lineSeparator[i])
-                                    {
-                                        separatorMatch = false;
-                                        break;
-                                    }
-
-                                if (separatorMatch)
+                                if (bytesOffset >= MAX_BYTES_PER_LINE)
                                 {
-                                    ProcessLogLine(Encoding.UTF8.GetString(bytes, 0, bytesOffset - lineSeparator.Length + 1));
+                                    // Line exceeds buffer, discard and skip to next line
+                                    if (debugMode) Console.WriteLine($"[DEBUG] Log line exceeded {MAX_BYTES_PER_LINE} bytes, skipping.");
+                                    bytesOffset = 0;
+                                }
+                                byte b = readBuffer[k];
+                                bytes[bytesOffset] = b;
+                                if (b == lineSeparator[1] && bytesOffset > 0 && bytes[bytesOffset - 1] == lineSeparator[0])
+                                {
+                                    ProcessLogLine(Encoding.UTF8.GetString(bytes, 0, bytesOffset - 1));
                                     bytesOffset = 0;
                                     continue;
                                 }
+                                bytesOffset++;
                             }
-                            bytesOffset++;
                         }
                     }
-                    // Wait a bit before checking for new log data
-                    Thread.Sleep(logparserIntervalMS);
+
+                    if (logFound) WaitForLogActivity(cts);
+                    else Thread.Sleep(logparserIntervalMS);
                 }
             }
             catch (OperationCanceledException)
@@ -283,11 +314,82 @@ namespace UdonMQTT
                 currentLog?.Close();
                 logWatcher?.Dispose();
                 logWatcher = null;
+                fastTimer?.Dispose();
+                fastTimer = null;
+            }
+        }
+
+        void CheckVrchatMidiError(string line)
+        {
+            bool timestamped = line.Length > 34 && line[4] == '.' && line[7] == '.' && line[13] == ':';
+            if (timestamped)
+            {
+                string level = line.Substring(20, 9).TrimEnd();
+                if (level == "Error" || level == "Exception")
+                {
+                    string message = line.Substring(34);
+                    int nl = message.IndexOf('\n');
+                    lastLogErrorMessage = (nl >= 0 ? message.Substring(0, nl) : message).Trim();
+                    lastLogErrorCounted = false;
+                }
+                else
+                {
+                    lastLogErrorCounted = true;
+                }
+            }
+
+            string kind = null;
+            if (line.Contains("Could Not Open Midi Device") || line.Contains("Error opening Default Device")
+                || line.Contains("Failed to open MIDI input device"))
+                kind = "open";
+            else if (line.Contains("VRCMidiHandler") || line.Contains("VRCPortMidi"))
+                kind = "read";
+            if (kind == null) return;
+
+            // count an exception once, however many of its stack lines name the MIDI classes
+            if (kind == "read" && lastLogErrorCounted) return;
+            lastLogErrorCounted = true;
+
+            PrometheusMetricsNet.IncrementVrchatMidiError(kind);
+            if (kind == "read") keyboardManager.OnVrchatMidiReadError();
+            midiErrorsSinceWarn++;
+            if (DateTime.Now - lastMidiErrorWarn < TimeSpan.FromSeconds(10)) return;
+            string detail = kind == "open"
+                ? "VRChat could not open its MIDI input - check the port exists and VRChat runs with --midi=<port name>."
+                : "VRChat's MIDI input threw while reading the port - more than 128 MIDI events waiting in one frame overrun its buffer; frames of that moment are lost and resent after MRDY.";
+            Console.WriteLine($"[WARN] VRChat MIDI error ({kind}, {midiErrorsSinceWarn} since last report): {(kind == "open" ? line.Substring(Math.Min(34, line.Length)).Trim() : lastLogErrorMessage)} - {detail}");
+            lastMidiErrorWarn = DateTime.Now;
+            midiErrorsSinceWarn = 0;
+        }
+
+        // In MIDI mode: VRChat only reads MIDI when started with --midi=<name>, where <name> is matched as a
+        // case-insensitive substring of the device name. Its arguments are logged at the top of the log file.
+        void CheckMidiLaunchArgument(string logPath)
+        {
+            if (!keyboardManager.UsesMidi) return;
+            try
+            {
+                using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var head = new byte[Math.Min(fs.Length, 262144)];
+                int n = fs.Read(head, 0, head.Length);
+                var match = Regex.Match(Encoding.UTF8.GetString(head, 0, n), @"Arg: --midi=(?<name>[^\r\n]*)");
+                string device = keyboardManager.MidiDeviceName;
+                if (!match.Success)
+                    Console.WriteLine($"[WARN] VRChat was started without --midi=<port>: MIDI frames to '{device}' will not arrive. Start it with --midi={device}.");
+                else if (device.IndexOf(match.Groups["name"].Value.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
+                    Console.WriteLine($"[WARN] VRChat listens to MIDI device '{match.Groups["name"].Value.Trim()}', the bridge sends to '{device}'.");
+                else
+                    Console.WriteLine($"VRChat listens to MIDI via --midi={match.Groups["name"].Value.Trim()}.");
+            }
+            catch (Exception ex)
+            {
+                if (debugMode) Console.WriteLine($"[DEBUG] Could not check VRChat's --midi argument: {ex.Message}");
             }
         }
 
         void ProcessLogLine(string line)
         {
+            CheckVrchatMidiError(line);
 
             // --- Get world information ---
             // Example:
@@ -383,6 +485,16 @@ namespace UdonMQTT
                             // (d = decode, l = length gate, p = parse, r = record cap)
                             Badline(args.Length > 1 ? args[1] : "unknown");
                             break;
+                        // MIDI ingress feedback: [UdonMQTT] MACK|MNAK|MRDY <seq>
+                        case "MACK":
+                            if (TryParseSeq(args, out int ackSeq)) keyboardManager.OnMidiAck(ackSeq);
+                            break;
+                        case "MNAK":
+                            if (TryParseSeq(args, out int nakSeq)) keyboardManager.OnMidiNak(nakSeq);
+                            break;
+                        case "MRDY":
+                            if (TryParseSeq(args, out int readySeq)) keyboardManager.OnMidiReady(readySeq);
+                            break;
                         default:
                             // Keyed command shape but neither the current key, the grace-period
                             // old key, nor a status command: a stale key (lost key line /
@@ -403,6 +515,12 @@ namespace UdonMQTT
                 PrometheusMetricsNet.IncrementLogLinesProcessed();
             }
         }
+        static bool TryParseSeq(string[] args, out int seq)
+        {
+            seq = 0;
+            return args.Length > 1 && int.TryParse(args[1], out seq) && seq >= -1 && seq <= 127;
+        }
+
         void Online()
         {
             Console.WriteLine("World sent ONLINE status. We are now online.");

@@ -153,6 +153,71 @@ namespace UdonMQTT_Bridge.ViewModels
             set { _config.PrometheusMetricsPort = value; OnPropertyChanged(); Dirty(); }
         }
 
+        // ── Ingress ───────────────────────────────────────────────────────────
+        public IReadOnlyList<string> IngressModes { get; } = new[] { "keyboard", "midi" };
+
+        public string IngressMode
+        {
+            get => _config.UsesMidiIngress ? "midi" : "keyboard";
+            set { _config.IngressMode = value; OnPropertyChanged(); Dirty(); }
+        }
+
+        /// <summary>The header switch saved the mode itself: show it without marking the tab dirty.</summary>
+        public void SyncIngressMode(string mode)
+        {
+            _config.IngressMode = mode;
+            OnPropertyChanged(nameof(IngressMode));
+        }
+
+        public string MidiDeviceName
+        {
+            get => _config.MidiDeviceName;
+            set { _config.MidiDeviceName = value; OnPropertyChanged(); Dirty(); }
+        }
+
+        /// <summary>MIDI output ports present on this machine.</summary>
+        public IReadOnlyList<string> MidiPorts
+        {
+            get
+            {
+                var names = new List<string>();
+                try
+                {
+                    foreach (var device in Melanchall.DryWetMidi.Multimedia.OutputDevice.GetAll())
+                    {
+                        names.Add(device.Name);
+                        device.Dispose();
+                    }
+                }
+                catch { /* no MIDI subsystem: free text only */ }
+                return names;
+            }
+        }
+
+        public int MidiEventsPerFrame
+        {
+            get => _config.MidiEventsPerFrame;
+            set { _config.MidiEventsPerFrame = value; OnPropertyChanged(); Dirty(); }
+        }
+
+        public int MidiRetransmitAfterMs
+        {
+            get => _config.MidiRetransmitAfterMs;
+            set { _config.MidiRetransmitAfterMs = value; OnPropertyChanged(); Dirty(); }
+        }
+
+        public int MidiAckTimeoutSeconds
+        {
+            get => _config.MidiAckTimeoutSeconds;
+            set { _config.MidiAckTimeoutSeconds = value; OnPropertyChanged(); Dirty(); }
+        }
+
+        public bool MidiFallbackToKeyboard
+        {
+            get => _config.MidiFallbackToKeyboard;
+            set { _config.MidiFallbackToKeyboard = value; OnPropertyChanged(); Dirty(); }
+        }
+
         // ── Debug ─────────────────────────────────────────────────────────────
         public bool DebugMode
         {

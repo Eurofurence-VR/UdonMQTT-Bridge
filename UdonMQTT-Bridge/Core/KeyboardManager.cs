@@ -76,6 +76,14 @@ namespace UdonMQTT
         private int _resetGeneration;              // incremented by Reset(); a batch assembled across a reset is discarded
         private volatile bool _needResidueFlush = true; // post a bare '|' before the first line after startup / window (re)acquire / reset
 
+        // ---- Ingress transport ----
+        private readonly Config _config;
+        private readonly object _ingressLock = new object();
+        private MidiIngress _midi;                  // created on the first switch to MIDI, kept afterwards
+        private volatile bool _useMidi;             // read once per line by Run: a switch applies from the next line
+        private Action _midiFrameSent;
+        private readonly AutoResetEvent _workAvailable = new AutoResetEvent(false); // set on every enqueue and reset
+
         private static void WaitForChars(int count)
         {
             while (true)
@@ -179,7 +187,8 @@ namespace UdonMQTT
             double worstLineSeconds =
                 (maxMessageSizeBytes + 11) * 4.0 / 3.0 / maxCharsPerSecond
                 + minLineIntervalMs / 1000.0;
-            if (worstLineSeconds > 12.0)
+            bool mayType = !_config.UsesMidiIngress || _config.MidiFallbackToKeyboard;
+            if (worstLineSeconds > 12.0 && mayType)
                 Console.WriteLine($"[WARN] Worst-case line occupancy ~{worstLineSeconds:F1}s approaches the world's 15s pong timeout — check MaxCharsPerSecond / MaxMessageSizeBytes.");
 
             if (debugMode) Console.WriteLine($"[DEBUG] KeyboardManager initialized with intervalMs={intervalMs}, chunkSize={chunkSize}, maxCharsPerSecond={maxCharsPerSecond}, minLineIntervalMs={minLineIntervalMs}, maxBurstChars={maxBurstChars}, maxBatchContainerBytes={maxBatchContainerBytes}, maxRecordsPerLine={maxRecordsPerLine}, maxRecordsPerConnectionPerLine={maxRecordsPerConnectionPerLine}");
@@ -198,6 +207,89 @@ namespace UdonMQTT
             // Queue-depth telemetry: metrics/GUI pull pending record counts on demand.
             // Re-registering on bridge restart replaces the previous instance's provider.
             PrometheusMetricsNet.SetQueueDepthProvider(GetQueueDepths);
+
+            this._config = _config;
+            if (_config.UsesMidiIngress) SetIngressMode("midi");
+        }
+
+        /// <summary>Fired after every switch with the new mode ("keyboard" / "midi") and whether the bridge
+        /// switched by itself (MIDI fallback / its end) rather than on request.</summary>
+        public event Action<string, bool> IngressModeChanged;
+
+        // Set while the MIDI fallback typed on; the next VRChat client brings MIDI back
+        private volatile bool _fallbackActive;
+
+        public string IngressMode => _useMidi ? "midi" : "keyboard";
+
+        /// <summary>
+        /// Switches the ingress transport at runtime; queues and the world session stay as they are. The line
+        /// being sent finishes on the old transport. To keyboard: a residue '|' clears the world's typed-line
+        /// accumulator first. To MIDI: the frame seq is relearned from the world's next MRDY.
+        /// Returns false for an unknown mode.
+        /// </summary>
+        public bool SetIngressMode(string mode) => SwitchIngress(mode, automatic: false);
+
+        private bool SwitchIngress(string mode, bool automatic)
+        {
+            if (!automatic) _fallbackActive = false;
+            bool midi;
+            if (string.Equals(mode, "midi", StringComparison.OrdinalIgnoreCase)) midi = true;
+            else if (string.Equals(mode, "keyboard", StringComparison.OrdinalIgnoreCase)) midi = false;
+            else return false;
+
+            lock (_ingressLock)
+            {
+                if (midi == _useMidi && (!midi || _midi != null)) return true;
+                if (midi)
+                {
+                    _midi ??= new MidiIngress(_config)
+                    {
+                        FrameSent = _midiFrameSent,
+                        GiveUpAfterResends = _config.MidiFallbackToKeyboard ? 3 : 0,
+                    };
+                    _midi.Reset();
+                    _needResidueFlush = false;
+                }
+                else
+                {
+                    _needResidueFlush = true;
+                }
+                _useMidi = midi;
+            }
+            Console.WriteLine($"Ingress transport: {IngressMode}.");
+            IngressModeChanged?.Invoke(IngressMode, automatic);
+            _workAvailable.Set();
+            return true;
+        }
+
+        public bool UsesMidi => _useMidi;
+        public string MidiDeviceName => _config.MidiDeviceName ?? "";
+
+        /// <summary>True while a MIDI frame waits for the world's acknowledgement.</summary>
+        public bool MidiAwaitingAck => _midi?.AwaitingAck ?? false;
+
+        public void SetMidiFrameSentHandler(Action handler)
+        {
+            lock (_ingressLock)
+            {
+                _midiFrameSent = handler;
+                if (_midi != null) _midi.FrameSent = handler;
+            }
+        }
+
+        public void OnMidiAck(int seq) => _midi?.OnAck(seq);
+
+        /// <summary>VRChat logged an exception in its MIDI reader: give up on the next lost frame.</summary>
+        public void OnVrchatMidiReadError()
+        {
+            if (_midi != null) _midi.ReaderFailed = true;
+        }
+        public void OnMidiNak(int seq) => _midi?.OnNak(seq);
+        public void OnMidiReady(int seq) => _midi?.OnReady(seq);
+
+        public void Shutdown()
+        {
+            _midi?.Dispose();
         }
 
         /// <summary>Pending record count per connection (only non-empty queues).</summary>
@@ -231,6 +323,7 @@ namespace UdonMQTT
             cr.record = record;
             cr.utf8ByteLen = Encoding.UTF8.GetByteCount(record);
             messageBuffer[connectionID].Enqueue(cr);
+            _workAvailable.Set();
         }
 
         public Task SendConnectionKey(string connectionKey)
@@ -331,7 +424,9 @@ namespace UdonMQTT
             {
                 messageBuffer[i] = new ConcurrentQueue<ConnectionResponse>();
             }
-            _needResidueFlush = true;
+            _needResidueFlush = !_useMidi;
+            _midi?.Reset();
+            _workAvailable.Set();
         }
 
         public async void SendPingResponse(string connectionKey)
@@ -562,7 +657,14 @@ namespace UdonMQTT
                         windowPid = pid;
                         if (debugMode) Console.WriteLine($"[DEBUG] VRChat window found! PID={pid}");
                         windowFound = true;
-                        _needResidueFlush = true; // a half-typed line may sit in the world's accumulator
+                        if (_fallbackActive)
+                        {
+                            // a new VRChat client has a fresh MIDI reader
+                            _fallbackActive = false;
+                            Console.WriteLine("New VRChat client - MIDI ingress again after the keyboard fallback.");
+                            SwitchIngress("midi", automatic: true);
+                        }
+                        _needResidueFlush = !_useMidi; // a half-typed line may sit in the world's accumulator
                         PrometheusMetricsNet.SetWindowFound(true);
                         PrometheusMetricsNet.SetVrchatStarted(true);
                     }
@@ -601,8 +703,8 @@ namespace UdonMQTT
 
                 if (!helperPending && !dataPending)
                 {
-                    // No messages to send, just wait a bit
-                    Thread.Sleep(intervalMs);
+                    // Sleep until a record is enqueued (or a reset / stop); the timeout only re-checks the window
+                    WaitHandle.WaitAny(new[] { _workAvailable, cts.WaitHandle }, 1000);
                     continue;
                 }
 
@@ -637,6 +739,36 @@ namespace UdonMQTT
                     // Reset raced batch assembly — the records belong to a dead session.
                     if (debugMode) Console.WriteLine("[DEBUG] Discarding batch assembled across a reset.");
                     continue;
+                }
+
+                var midi = _useMidi ? _midi : null;
+                if (midi != null)
+                {
+                    if (debugMode) Console.WriteLine($"[DEBUG] MIDI line: {container}");
+                    bool sent = midi.SendLine(Encoding.UTF8.GetBytes(container), cts,
+                        () => Volatile.Read(ref _resetGeneration) == gen);
+                    if (sent || !midi.LastFailureUnreachable || !_config.MidiFallbackToKeyboard)
+                    {
+                        StampLineDelimiter();
+                        if (sent)
+                        {
+                            PrometheusMetricsNet.IncrementKeyboardStringsSent();
+                            PrometheusMetricsNet.IncrementKeyboardRecordsSent(recordCount);
+                        }
+                        continue;
+                    }
+
+                    // Frames stopped reaching VRChat while the world answers: its MIDI reader is gone (a PortMidi
+                    // overrun leaves it dead until the client restarts) or the port is muted. Type this line and
+                    // the following ones until a new VRChat client appears.
+                    Console.WriteLine("[WARN] MIDI frames stopped reaching VRChat - keyboard ingress until the next VRChat client.");
+                    PrometheusMetricsNet.IncrementMidiFrames("fallback");
+                    SwitchIngress("keyboard", automatic: true);
+                    _fallbackActive = true;
+                    _needResidueFlush = false;
+                    WaitForChars(1);
+                    if (PostChar(hWnd, LINE_DELIMITER)) StampLineDelimiter();
+                    WaitForLineSlot();
                 }
 
                 if (debugMode) Console.WriteLine($"[DEBUG] Typing line: {container}");
