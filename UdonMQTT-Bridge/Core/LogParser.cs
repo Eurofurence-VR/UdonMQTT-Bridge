@@ -13,6 +13,13 @@ namespace UdonMQTT
     {
         const int MAX_BYTES_PER_LINE = 100000;
         const int CONNECTION_KEY_LENGTH = 8;
+        const int KEY_SESSION_LENGTH = 4;
+        const string KEY_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        // A world from before UdonMQTT 2.5.1 that stays online across a quick bridge restart never
+        // re-subscribes. Withholding PONGs past its 15 s pong timeout makes it reconnect, and the
+        // reconnect re-subscribes every consumer.
+        const int STALE_WORLD_PONG_PAUSE_SECONDS = 16;
         const string BEHAVIOUR_JOINWORLD_TAG = "[Behaviour] Joining wrld";
         const string UDONMQTT_TAG = "[UdonMQTT]";
         byte[] lineSeparator = Encoding.UTF8.GetBytes("\r\n");
@@ -21,8 +28,11 @@ namespace UdonMQTT
         MQTTManager mqttManager;
         FileStream currentLog;
         long previousFileLength = 0;
-        // Active connection key
+        // Active connection key, "<session>-<random>". The session part is new for every bridge session
+        // (start, world reset) and kept by rotations, so a world (UdonMQTT 2.5.1+) tells a restarted
+        // bridge from a key rotation and re-subscribes its consumers.
         string connectionKey;
+        string keySession;
         // Old connection key (kept valid for a grace period)
         string oldConnectionKey = null;
         // First ping received flag
@@ -51,6 +61,11 @@ namespace UdonMQTT
         private DateTime lastPingTime = DateTime.MinValue;
         private bool worldOnline = false;
         private bool onlineSeenThisSession = false;
+
+        // Stale world: no ONLINE between this session's first PONG and the next PING means the world was
+        // already online with the previous bridge session and still assumes its subscriptions.
+        private bool staleWorldChecked = false;
+        private DateTime withholdPongsUntil = DateTime.MinValue;
 
         // Rate limit for stale-key warnings (they can arrive in bursts)
         private DateTime lastStaleKeyWarn = DateTime.MinValue;
@@ -86,14 +101,20 @@ namespace UdonMQTT
             pingTimeout = TimeSpan.FromSeconds(_config.PingTimeoutSeconds);
             debugMode = _config.DebugMode;
 
+            keySession = NewKeySession();
             GenerateConnectionKey(); // Initial connection key
             nextKeyUpdateTime = DateTime.Now + keyUpdateInterval; // Schedule the first rotation
             keyboardManager.SetMidiFrameSentHandler(() => logActivity.Set());
         }
 
+        internal static string NewKeySession() => RandomNumberGenerator.GetString(KEY_ALPHABET, KEY_SESSION_LENGTH);
+
+        internal static string NewConnectionKey(string session) =>
+            session + "-" + RandomNumberGenerator.GetString(KEY_ALPHABET, CONNECTION_KEY_LENGTH);
+
         void GenerateConnectionKey()
         {
-            connectionKey = RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789", CONNECTION_KEY_LENGTH);
+            connectionKey = NewConnectionKey(keySession);
         }
 
         void OnLogCreated(object sender, FileSystemEventArgs e)
@@ -530,7 +551,7 @@ namespace UdonMQTT
             PrometheusMetricsNet.SetWorldConnected(true);
             if (mqttManager.SubscriptionCount == 0)
             {
-                Console.WriteLine("[WARN] World is online with no subscriptions registered (normal right after a world load - SUBs should follow within seconds). If this state persists, the world is assuming stale subscriptions from before a bridge restart and needs a rejoin/reload to re-subscribe.");
+                Console.WriteLine("World is online with no subscriptions registered yet - its consumers subscribe within seconds.");
             }
         }
         void Badline(string stage)
@@ -544,8 +565,8 @@ namespace UdonMQTT
             Console.WriteLine("World send reset. Clearing connections.");
             ClearWorldState();
         }
-        // After this the world needs a rejoin/reload to work again (it never re-SUBs
-        // on its own) — only call it when the current session is gone for good.
+        // Drops the bridge's view of the world session, its subscriptions included. The key gets a new
+        // session part, so a world that is still online re-subscribes on the next PONG.
         void ClearWorldState()
         {
             worldOnline = false;
@@ -555,6 +576,12 @@ namespace UdonMQTT
             keyboardManager.Reset();
             mqttManager.Reset();
             firstPingReceived = false;
+            staleWorldChecked = false;
+            withholdPongsUntil = DateTime.MinValue;
+            oldConnectionKey = connectionKey;
+            oldKeyExpiryTime = DateTime.Now + keyGracePeriod;
+            keySession = NewKeySession();
+            GenerateConnectionKey();
         }
         void Ping()
         {
@@ -571,10 +598,23 @@ namespace UdonMQTT
                 PrometheusMetricsNet.SetWorldConnected(true);
             }
 
+            if (DateTime.Now < withholdPongsUntil)
+                return;
+
             if (!firstPingReceived)
             {
                 Console.WriteLine("First PING received from World. Sending PONG, we should be online soon.");
                 firstPingReceived = true;
+            }
+            else if (!onlineSeenThisSession && !staleWorldChecked)
+            {
+                // A world that was offline logs ONLINE on the first PONG, and a 2.5.1+ world logs it when the
+                // key's session part changes. Neither happened: the world is online with the previous bridge
+                // session's subscriptions, which this session does not have.
+                staleWorldChecked = true;
+                withholdPongsUntil = DateTime.Now.AddSeconds(STALE_WORLD_PONG_PAUSE_SECONDS);
+                Console.WriteLine($"[WARN] The world stayed online across the bridge restart without re-subscribing (UdonMQTT before 2.5.1). Withholding PONGs for {STALE_WORLD_PONG_PAUSE_SECONDS} s so it reconnects and subscribes again.");
+                return;
             }
             keyboardManager.SendPingResponse(connectionKey);
         }

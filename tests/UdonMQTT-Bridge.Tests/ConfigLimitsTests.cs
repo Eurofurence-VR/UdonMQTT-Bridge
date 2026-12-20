@@ -61,7 +61,7 @@ namespace UdonMQTT_Bridge.Tests
         }
 
         [Fact]
-        public void LoadOrCreate_FillsMidiDefaults()
+        public void LoadOrCreate_FileFromBeforeMidi_StaysOnKeyboard()
         {
             string path = System.IO.Path.GetTempFileName();
             try
@@ -74,8 +74,45 @@ namespace UdonMQTT_Bridge.Tests
                 Assert.Equal(64, config.MidiEventsPerFrame);
                 Assert.Equal(1500, config.MidiRetransmitAfterMs);
                 Assert.Equal(30, config.MidiAckTimeoutSeconds);
-                Assert.True(config.MidiFallbackToKeyboard);
+                Assert.False(config.MidiFallbackToKeyboard);
                 Assert.DoesNotContain("UsesMidiIngress", System.IO.File.ReadAllText(path));
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void LoadOrCreate_NewConfig_DefaultsToMidiWithoutFallback()
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"udonmqtt-{System.Guid.NewGuid():N}.json");
+            try
+            {
+                var config = new Config().LoadOrCreateConfig(path);
+                Assert.Equal("midi", config.IngressMode);
+                Assert.True(config.UsesMidiIngress);
+                Assert.False(config.MidiFallbackToKeyboard);
+                var reread = new Config().LoadOrCreateConfig(path);
+                Assert.Equal("midi", reread.IngressMode);
+                Assert.False(reread.MidiFallbackToKeyboard);
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void LoadOrCreate_KeepsExplicitIngressAndFallback()
+        {
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path, "{\"BrokerAddress\":\"b\",\"Port\":1883,\"IngressMode\":\"keyboard\",\"MidiFallbackToKeyboard\":true}");
+                var config = new Config().LoadOrCreateConfig(path);
+                Assert.Equal("keyboard", config.IngressMode);
+                Assert.True(config.MidiFallbackToKeyboard);
             }
             finally
             {

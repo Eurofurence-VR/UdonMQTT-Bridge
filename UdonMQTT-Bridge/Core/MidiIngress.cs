@@ -30,6 +30,14 @@ namespace UdonMQTT
         const int BitsPerEvent = 19;
         const int MaxNaksPerFrame = 3;
 
+        // After a frame time hike the world's MRDY tick can run before VRChat hands over the MIDI events
+        // that waited during the hike, so one MRDY that reports the frame missing is often followed by
+        // its MACK. A resend waits for a second report: the world logs MRDY once per idle second, so
+        // two reports mean it ran a full second more without the frame. Reports read within
+        // MissingReportGuardMs of a transmission may predate the frame's arrival and do not count.
+        const int MissingReportsBeforeResend = 2;
+        const int MissingReportGuardMs = 500;
+
         readonly string _deviceName;
         readonly int _maxPayload;
         readonly int _retransmitAfterMs;
@@ -137,7 +145,7 @@ namespace UdonMQTT
             LastFailureUnreachable = false;
             if (data.Length == 0) return true;
             if (!EnsureDevice()) return false;
-            if (!_seqSynced) SyncSeq(ct);
+            if (!_seqSynced && !SyncSeq(ct) && !SendSyncFrame(ct, stillValid)) return false;
 
             int offset = 0;
             bool first = true;
@@ -162,8 +170,8 @@ namespace UdonMQTT
         }
 
         // Learns the world's last accepted seq from MRDY so the first frame is never mistaken for a duplicate.
-        // An idle world logs MRDY every second; without one the random start seq stands.
-        void SyncSeq(CancellationToken ct)
+        // An idle world logs MRDY every second. Returns false when none came; the caller then sends a sync frame.
+        bool SyncSeq(CancellationToken ct)
         {
             long deadline = _clock.ElapsedMilliseconds + 2500;
             while (true)
@@ -175,15 +183,33 @@ namespace UdonMQTT
                         _nextSeq = (_lastReadySeq + 1) & 127;
                         _seqSynced = true;
                         if (_debug) Console.WriteLine($"[DEBUG] MIDI seq synced from MRDY: world last={_lastReadySeq}, next={_nextSeq}");
-                        return;
+                        return true;
                     }
                 }
                 long left = deadline - _clock.ElapsedMilliseconds;
                 if (left <= 0 || ct.IsCancellationRequested) break;
                 _feedback.WaitOne((int)Math.Min(left, 250));
             }
+            return false;
+        }
+
+        // Without an MRDY the start seq is a guess that may equal the world's last accepted one, and the world
+        // would drop a data frame with that seq as a duplicate. An empty frame (no payload, neither start nor end
+        // of a line) is harmless either way: accepted it becomes the last seq, as a duplicate it already was.
+        // The next seq then differs from the world's last one.
+        bool SendSyncFrame(CancellationToken ct, Func<bool> stillValid)
+        {
+            Console.WriteLine($"[WARN] No MRDY from the world - syncing the MIDI frame sequence with an empty frame (seq {_nextSeq}).");
+            var frame = EncodeFrame(_nextSeq, false, false, Array.Empty<byte>(), 0, 0);
+            if (!SendFrame(frame, _nextSeq, 0, ct, stillValid))
+            {
+                _statFailures++;
+                PrometheusMetricsNet.IncrementMidiFrames("failed");
+                return false;
+            }
+            _nextSeq = (_nextSeq + 1) & 127;
             _seqSynced = true;
-            Console.WriteLine($"[WARN] No MRDY from the world - starting MIDI frames at seq {_nextSeq}.");
+            return true;
         }
 
         bool SendFrame(List<(int status, int d1, int d2)> frame, int seq, int len, CancellationToken ct, Func<bool> stillValid)
@@ -191,6 +217,7 @@ namespace UdonMQTT
             lock (_sync) { _ackPending = false; _nakPending = false; _readyPending = false; }
             int naks = 0;
             int resends = 0;
+            int missingReports = 0;
             long firstSentMs = _clock.ElapsedMilliseconds;
             long sentMs = firstSentMs;
             long lastLifeSignMs = firstSentMs;
@@ -234,19 +261,22 @@ namespace UdonMQTT
                         }
                         Transmit(frame);
                         sentMs = lastLifeSignMs = now;
+                        missingReports = 0;
                         continue;
                     }
                     if (ready)
                     {
                         lastLifeSignMs = now;
-                        if (now - sentMs >= _retransmitAfterMs)
+                        if (now - sentMs >= MissingReportGuardMs) missingReports++;
+                        if (missingReports >= MissingReportsBeforeResend && now - sentMs >= _retransmitAfterMs)
                         {
                             _statResends++;
                             PrometheusMetricsNet.IncrementMidiFrames("resent");
                             resends++;
                             if (_debug) Console.WriteLine($"[DEBUG] MIDI frame {seq} not received (world last={readySeq}) - resending.");
                             if (resends == 3)
-                                Console.WriteLine($"[WARN] MIDI frame {seq} does not reach VRChat although the world answers - is the MIDI port muted (loopMIDI feedback detection) or VRChat started without --midi={_deviceName}?");
+                                Console.WriteLine($"[WARN] MIDI frame {seq} does not reach VRChat although the world answers - is the MIDI port muted (loopMIDI feedback detection) or VRChat started without --midi={_deviceName}?"
+                                    + (GiveUpAfterResends > 0 ? "" : " The line waits until MIDI works again (keyboard fallback is off)."));
                             int giveUp = ReaderFailed ? 1 : GiveUpAfterResends;
                             if (giveUp > 0 && resends > giveUp)
                             {
@@ -255,6 +285,7 @@ namespace UdonMQTT
                             }
                             Transmit(frame);
                             sentMs = now;
+                            missingReports = 0;
                         }
                     }
                     if (now - lastLifeSignMs >= _ackTimeoutMs)
