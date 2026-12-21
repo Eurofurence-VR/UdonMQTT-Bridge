@@ -68,8 +68,8 @@ namespace UdonMQTT_Bridge.ViewModels
         private int _subscriptions;
         public int Subscriptions { get => _subscriptions; private set => SetField(ref _subscriptions, value); }
 
-        private long _keyboardStringsSent;
-        public long KeyboardStringsSent { get => _keyboardStringsSent; private set => SetField(ref _keyboardStringsSent, value); }
+        private long _linesSent;
+        public long LinesSent { get => _linesSent; private set => SetField(ref _linesSent, value); }
 
         private long _logLinesProcessed;
         public long LogLinesProcessed { get => _logLinesProcessed; private set => SetField(ref _logLinesProcessed, value); }
@@ -83,8 +83,8 @@ namespace UdonMQTT_Bridge.ViewModels
         private long _worldBadlines;
         public long WorldBadlines { get => _worldBadlines; private set => SetField(ref _worldBadlines, value); }
 
-        private long _charsDroppedQuota;
-        public long CharsDroppedQuota { get => _charsDroppedQuota; private set => SetField(ref _charsDroppedQuota, value); }
+        private long _midiResends;
+        public long MidiResends { get => _midiResends; private set => SetField(ref _midiResends, value); }
 
         private int _queueDepth;
         public int QueueDepth { get => _queueDepth; private set => SetField(ref _queueDepth, value); }
@@ -216,13 +216,13 @@ namespace UdonMQTT_Bridge.ViewModels
             MessagesReceived = snap.MqttMessagesReceived;
             ConnectionChanges = snap.MqttConnectionChanges;
             Subscriptions = snap.MqttSubscriptions;
-            KeyboardStringsSent = snap.KeyboardStringsSent;
+            LinesSent = snap.IngressLinesSent;
             LogLinesProcessed = snap.LogLinesProcessed;
             Errors = snap.Errors;
             MessagesDropped = snap.MessagesDroppedOversized;
             WorldBadlines = snap.WorldBadlines;
-            CharsDroppedQuota = snap.KeyboardCharsDroppedQuota;
-            QueueDepth = snap.KeyboardQueueDepth;
+            MidiResends = snap.MidiFramesResent;
+            QueueDepth = snap.IngressQueueDepth;
             UptimeSeconds = snap.ProcessUptimeSeconds;
 
             if (snap.LastPingUnixSeconds > 0)

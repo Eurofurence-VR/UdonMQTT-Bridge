@@ -10,7 +10,7 @@ namespace UdonMQTT
 {
     /// <summary>
     /// MIDI ingress: sends TB2 containers to VRChat over a virtual MIDI port (loopMIDI; VRChat started with
-    /// --midi=&lt;port&gt;) instead of typing them. The frame layout mirrors UdonMQTTMidiIngress in the UdonMQTT
+    /// --midi=&lt;port&gt;). The frame layout mirrors UdonMQTTMidiIngress in the UdonMQTT
     /// package:
     /// <list type="bullet">
     ///   <item>header CC: channel = 8 | SOL&lt;&lt;2 | EOL&lt;&lt;1 | len&gt;&gt;7, number = seq, value = len &amp; 127</item>
@@ -86,16 +86,9 @@ namespace UdonMQTT
         /// <summary>True while a sent frame waits for its acknowledgement; the log parser tails fast then.</summary>
         public bool AwaitingAck => _awaitingAck;
 
-        /// <summary>Unanswered queries (while the world still pings) after which SendLine gives up and reports
-        /// <see cref="LastFailureUnreachable"/>; 0 = keep asking, the line waits for MIDI. One is enough once VRChat
-        /// logged a MIDI read error.</summary>
-        public int GiveUpAfterUnanswered { get; set; }
-
-        /// <summary>Set by the log parser when VRChat logged an exception in its MIDI reader.</summary>
+        /// <summary>Set by the log parser when VRChat logged an exception in its MIDI reader: a line whose frames
+        /// do not get through is dropped instead of waiting for MIDI to work again.</summary>
         public bool ReaderFailed { get; set; }
-
-        /// <summary>True when the last failed SendLine gave up because frames stopped reaching VRChat.</summary>
-        public bool LastFailureUnreachable { get; private set; }
 
         /// <summary>Called after every transmission, so the log parser switches to fast tailing at once.</summary>
         public Action FrameSent { get; set; }
@@ -151,7 +144,6 @@ namespace UdonMQTT
         /// </summary>
         public bool SendLine(byte[] data, CancellationToken ct, Func<bool> stillValid)
         {
-            LastFailureUnreachable = false;
             if (data.Length == 0) return true;
             if (!EnsureDevice()) return false;
             if (!_seqSynced && !SyncSeq(ct, stillValid))
@@ -291,12 +283,7 @@ namespace UdonMQTT
                         _statResends++;
                         PrometheusMetricsNet.IncrementMidiFrames("resent");
                         if (_debug) Console.WriteLine($"[DEBUG] MIDI frame {seq} lost (world last={readySeq}) - resending.");
-                        int giveUp = ReaderFailed ? 1 : GiveUpAfterUnanswered;
-                        if (giveUp > 0 && ++resends > giveUp)
-                        {
-                            LastFailureUnreachable = true;
-                            return false;
-                        }
+                        if (ReaderFailed && ++resends > 1) return false;
                         Transmit(frame);
                         sentMs = now;
                         continue;
@@ -322,17 +309,13 @@ namespace UdonMQTT
         }
 
         // A query went unanswered. While the world keeps pinging, MIDI does not reach VRChat: warn once, and give
-        // up when the keyboard fallback may take over (always after a VRChat MIDI read error).
+        // up only after a VRChat MIDI read error; otherwise the line waits until MIDI works again.
         bool GiveUp(int unanswered, long now)
         {
             if (now - WorldPingMs() >= WorldAliveMs) return false;
             if (unanswered == 3)
-                Console.WriteLine($"[WARN] The world runs but does not answer over MIDI - is the MIDI port muted (loopMIDI feedback detection) or VRChat started without --midi={_deviceName}?"
-                    + (GiveUpAfterUnanswered > 0 ? "" : " The line waits until MIDI works again (keyboard fallback is off)."));
-            int giveUp = ReaderFailed ? 1 : GiveUpAfterUnanswered;
-            if (giveUp == 0 || unanswered < giveUp) return false;
-            LastFailureUnreachable = true;
-            return true;
+                Console.WriteLine($"[WARN] The world runs but does not answer over MIDI - is the MIDI port muted (loopMIDI feedback detection) or VRChat started without --midi={_deviceName}? The line waits until MIDI works again.");
+            return ReaderFailed;
         }
 
         long WorldPingMs()

@@ -20,7 +20,7 @@ namespace UdonMQTT
         const string UDONMQTT_TAG = "[UdonMQTT]";
         byte[] lineSeparator = Encoding.UTF8.GetBytes("\r\n");
 
-        KeyboardManager keyboardManager;
+        IngressManager ingressManager;
         MQTTManager mqttManager;
         FileStream currentLog;
         long previousFileLength = 0;
@@ -81,9 +81,9 @@ namespace UdonMQTT
 
         bool debugMode;
 
-        public LogParser(KeyboardManager _keyboardManager, MQTTManager _mqttManager, Config _config)
+        public LogParser(IngressManager _ingressManager, MQTTManager _mqttManager, Config _config)
         {
-            keyboardManager = _keyboardManager;
+            ingressManager = _ingressManager;
             mqttManager = _mqttManager;
             logparserIntervalMS = _config.LogparserIntervalMS;
             minVrcProcessSeconds = _config.MinVrcProcessSeconds;
@@ -95,7 +95,7 @@ namespace UdonMQTT
             keySession = NewKeySession();
             GenerateConnectionKey(); // Initial connection key
             nextKeyUpdateTime = DateTime.Now + keyUpdateInterval; // Schedule the first rotation
-            keyboardManager.SetMidiFrameSentHandler(() => logActivity.Set());
+            ingressManager.SetMidiFrameSentHandler(() => logActivity.Set());
         }
 
         internal static string NewKeySession() => RandomNumberGenerator.GetString(KEY_ALPHABET, KEY_SESSION_LENGTH);
@@ -119,7 +119,7 @@ namespace UdonMQTT
         // Blocks until the next size check is due (see the tailing note above).
         void WaitForLogActivity(CancellationToken cts)
         {
-            if (keyboardManager.MidiAwaitingAck)
+            if (ingressManager.MidiAwaitingAck)
             {
                 fastTimer ??= new HighResolutionTimer();
                 fastTimer.Start(1);
@@ -145,7 +145,7 @@ namespace UdonMQTT
                         break;
                     }
                     // Check if VRChat window is found, if not, we consider the log lost
-                    bool windowFound = keyboardManager.WindowFound;
+                    bool windowFound = ingressManager.WindowFound;
                     if (!windowFound)
                     {
                         logFound = false;
@@ -180,9 +180,9 @@ namespace UdonMQTT
                             logWatcher.Filter = "output_log_*.txt";
                             logWatcher.EnableRaisingEvents = true;
                         }
-                        // Use the same PID that KeyboardManager resolved via the window handle,
-                        // so the log and the keyboard target are always the same VRChat instance.
-                        uint windowPid = keyboardManager.WindowPid;
+                        // Use the same PID that IngressManager resolved via the window handle,
+                        // so the log always belongs to the VRChat instance whose window was found.
+                        uint windowPid = ingressManager.WindowPid;
                         if (windowPid == 0)
                         {
                             Thread.Sleep(1000);
@@ -203,7 +203,7 @@ namespace UdonMQTT
                         }
                         catch
                         {
-                            // Process already exited; window will be invalidated by KeyboardManager
+                            // Process already exited; window will be invalidated by IngressManager
                             Thread.Sleep(1000);
                             continue;
                         }
@@ -363,7 +363,7 @@ namespace UdonMQTT
             lastLogErrorCounted = true;
 
             PrometheusMetricsNet.IncrementVrchatMidiError(kind);
-            if (kind == "read") keyboardManager.OnVrchatMidiReadError();
+            if (kind == "read") ingressManager.OnVrchatMidiReadError();
             midiErrorsSinceWarn++;
             if (DateTime.Now - lastMidiErrorWarn < TimeSpan.FromSeconds(10)) return;
             string detail = kind == "open"
@@ -374,18 +374,17 @@ namespace UdonMQTT
             midiErrorsSinceWarn = 0;
         }
 
-        // In MIDI mode: VRChat only reads MIDI when started with --midi=<name>, where <name> is matched as a
+        // VRChat only reads MIDI when started with --midi=<name>, where <name> is matched as a
         // case-insensitive substring of the device name. Its arguments are logged at the top of the log file.
         void CheckMidiLaunchArgument(string logPath)
         {
-            if (!keyboardManager.UsesMidi) return;
             try
             {
                 using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 var head = new byte[Math.Min(fs.Length, 262144)];
                 int n = fs.Read(head, 0, head.Length);
                 var match = Regex.Match(Encoding.UTF8.GetString(head, 0, n), @"Arg: --midi=(?<name>[^\r\n]*)");
-                string device = keyboardManager.MidiDeviceName;
+                string device = ingressManager.MidiDeviceName;
                 if (!match.Success)
                     Console.WriteLine($"[WARN] VRChat was started without --midi=<port>: MIDI frames to '{device}' will not arrive. Start it with --midi={device}.");
                 else if (device.IndexOf(match.Groups["name"].Value.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
@@ -456,7 +455,7 @@ namespace UdonMQTT
                 return; // Do not continue into the [UdonMQTT] handling below
             }
 
-            // Log lines are expected to be in this format, separated by spaces, with arbitrary data arguments in base64
+            // Log lines are expected to be in this format, separated by spaces, topics and data as escaped text (LogArg)
             // 2021.03.16 20:00:01 Log        -  [UdonMQTT] RESET
             // 2021.01.01 00:00:00 Log        -  [UdonMQTT] PING
             // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey SUB connectionID topic
@@ -499,15 +498,15 @@ namespace UdonMQTT
                             break;
                         // MIDI ingress feedback: [UdonMQTT] MACK|MNAK|MRDY <seq>
                         case "MACK":
-                            if (TryParseSeq(args, out int ackSeq)) keyboardManager.OnMidiAck(ackSeq);
+                            if (TryParseSeq(args, out int ackSeq)) ingressManager.OnMidiAck(ackSeq);
                             break;
                         case "MNAK":
-                            if (TryParseSeq(args, out int nakSeq)) keyboardManager.OnMidiNak(nakSeq);
+                            if (TryParseSeq(args, out int nakSeq)) ingressManager.OnMidiNak(nakSeq);
                             break;
                         case "MRDY":
                             // [UdonMQTT] MRDY <seq> <query id>: the answer to the bridge's query <query id>
                             if (TryParseSeq(args, out int readySeq))
-                                keyboardManager.OnMidiReady(readySeq, args.Length > 2 && int.TryParse(args[2], out int queryId) ? queryId : -1);
+                                ingressManager.OnMidiReady(readySeq, args.Length > 2 && int.TryParse(args[2], out int queryId) ? queryId : -1);
                             break;
                         default:
                             // Keyed command shape but neither the current key, the grace-period
@@ -549,7 +548,7 @@ namespace UdonMQTT
         }
         void Badline(string stage)
         {
-            Console.WriteLine($"[WARN] World reported a corrupt keyboard line (stage '{stage}').");
+            Console.WriteLine($"[WARN] World reported a corrupt line (stage '{stage}').");
             PrometheusMetricsNet.IncrementWorldBadline(stage);
         }
         void Reset()
@@ -566,7 +565,7 @@ namespace UdonMQTT
             onlineSeenThisSession = false;
             lastPingTime = DateTime.MinValue;
             PrometheusMetricsNet.SetWorldConnected(false);
-            keyboardManager.Reset();
+            ingressManager.Reset();
             mqttManager.Reset();
             firstPingReceived = false;
             oldConnectionKey = connectionKey;
@@ -589,14 +588,14 @@ namespace UdonMQTT
                 PrometheusMetricsNet.SetWorldConnected(true);
             }
 
-            keyboardManager.OnWorldPing();
+            ingressManager.OnWorldPing();
 
             if (!firstPingReceived)
             {
                 Console.WriteLine("First PING received from World. Sending PONG, we should be online soon.");
                 firstPingReceived = true;
             }
-            keyboardManager.SendPingResponse(connectionKey);
+            ingressManager.SendPingResponse(connectionKey);
         }
     }
 }

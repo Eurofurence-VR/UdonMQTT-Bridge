@@ -81,30 +81,10 @@ namespace UdonMQTT_Bridge.ViewModels
         }
 
         // ── Rate Limiting ─────────────────────────────────────────────────────
-        public int MaxCharsPerSecond
-        {
-            get => _config.MaxCharsPerSecond;
-            set { _config.MaxCharsPerSecond = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
-        }
         public int MinLineIntervalMs
         {
             get => _config.MinLineIntervalMs;
-            set { _config.MinLineIntervalMs = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
-        }
-        public int MaxBurstChars
-        {
-            get => _config.MaxBurstChars;
-            set { _config.MaxBurstChars = value; OnPropertyChanged(); Dirty(); }
-        }
-        public int ChunkSize
-        {
-            get => _config.ChunkSize;
-            set { _config.ChunkSize = value; OnPropertyChanged(); Dirty(); }
-        }
-        public int ChunkIntervalMS
-        {
-            get => _config.ChunkIntervalMS;
-            set { _config.ChunkIntervalMS = value; OnPropertyChanged(); Dirty(); }
+            set { _config.MinLineIntervalMs = value; OnPropertyChanged(); Dirty(); }
         }
 
         // ── Timing ────────────────────────────────────────────────────────────
@@ -138,7 +118,7 @@ namespace UdonMQTT_Bridge.ViewModels
         public int MaxMessageSizeBytes
         {
             get => _config.MaxMessageSizeBytes;
-            set { _config.MaxMessageSizeBytes = value; OnPropertyChanged(); Dirty(); NotifyThroughputWarning(); }
+            set { _config.MaxMessageSizeBytes = value; OnPropertyChanged(); Dirty(); }
         }
 
         // ── Monitoring ────────────────────────────────────────────────────────
@@ -154,25 +134,6 @@ namespace UdonMQTT_Bridge.ViewModels
         }
 
         // ── Ingress ───────────────────────────────────────────────────────────
-        public IReadOnlyList<string> IngressModes { get; } =
-            UdonMQTT.BuildFeatures.KeyboardIngress ? new[] { "keyboard", "midi" } : new[] { "midi" };
-
-        /// <summary>False in the default build: the keyboard-only settings are hidden.</summary>
-        public bool KeyboardIngressBuilt => UdonMQTT.BuildFeatures.KeyboardIngress;
-
-        public string IngressMode
-        {
-            get => _config.UsesMidiIngress ? "midi" : "keyboard";
-            set { _config.IngressMode = value; OnPropertyChanged(); Dirty(); }
-        }
-
-        /// <summary>The header switch saved the mode itself: show it without marking the tab dirty.</summary>
-        public void SyncIngressMode(string mode)
-        {
-            _config.IngressMode = mode;
-            OnPropertyChanged(nameof(IngressMode));
-        }
-
         public string MidiDeviceName
         {
             get => _config.MidiDeviceName;
@@ -216,12 +177,6 @@ namespace UdonMQTT_Bridge.ViewModels
             set { _config.MidiAckTimeoutSeconds = value; OnPropertyChanged(); Dirty(); }
         }
 
-        public bool MidiFallbackToKeyboard
-        {
-            get => _config.MidiFallbackToKeyboard;
-            set { _config.MidiFallbackToKeyboard = value; OnPropertyChanged(); Dirty(); }
-        }
-
         // ── Debug ─────────────────────────────────────────────────────────────
         public bool DebugMode
         {
@@ -234,25 +189,6 @@ namespace UdonMQTT_Bridge.ViewModels
         {
             get => _config.AutoStartOnLaunch;
             set { _config.AutoStartOnLaunch = value; OnPropertyChanged(); Dirty(); }
-        }
-
-        // ── Throughput warning (mirrors the KeyboardManager startup check, but live) ──
-        // The world's pong timeout is 15 s and derived from the default throttles; a
-        // worst-case line (solo max-size record) must leave margin under it.
-        private double WorstLineSeconds =>
-            MaxCharsPerSecond < 1
-                ? double.PositiveInfinity
-                : (MaxMessageSizeBytes + 11) * 4.0 / 3.0 / MaxCharsPerSecond + MinLineIntervalMs / 1000.0;
-
-        public bool HasThroughputWarning => UdonMQTT.BuildFeatures.KeyboardIngress && WorstLineSeconds > 12.0;
-        public string ThroughputWarning =>
-            $"⚠ Worst-case line occupancy ≈ {WorstLineSeconds:F1} s — the world's pong timeout is 15 s. " +
-            "Raise Max Chars/sec or lower Max Message Size.";
-
-        private void NotifyThroughputWarning()
-        {
-            OnPropertyChanged(nameof(HasThroughputWarning));
-            OnPropertyChanged(nameof(ThroughputWarning));
         }
 
         // ── Commands ──────────────────────────────────────────────────────────

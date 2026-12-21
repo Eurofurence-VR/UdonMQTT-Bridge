@@ -15,11 +15,8 @@ namespace UdonMQTT_Bridge.Tests
         {
             var config = new Config
             {
-                ChunkSize = 128,
-                MaxCharsPerSecond = 0,
-                MaxBurstChars = 10,                    // < ChunkSize: WaitForChars would spin forever
                 MaxMessageSizeBytes = 8192,            // > world payload gate 4096
-                MaxBatchContainerBytes = 20000,        // saturated lines would exceed world MAX_B64_LINE
+                MaxBatchContainerBytes = 20000,        // saturated lines would exceed the world line gate
                 MaxRecordsPerLine = 200,               // > world armor 64
                 MaxRecordsPerConnectionPerLine = 300,  // > per-line cap, would overflow byte[] counters
             };
@@ -27,8 +24,6 @@ namespace UdonMQTT_Bridge.Tests
             bool changed = Config.ApplyLimits(config);
 
             Assert.True(changed);
-            Assert.Equal(1, config.MaxCharsPerSecond);
-            Assert.Equal(128, config.MaxBurstChars);
             Assert.Equal(4096, config.MaxMessageSizeBytes);
             Assert.Equal(4106, config.MaxBatchContainerBytes);
             Assert.Equal(64, config.MaxRecordsPerLine);
@@ -40,9 +35,6 @@ namespace UdonMQTT_Bridge.Tests
         {
             var config = new Config
             {
-                ChunkSize = 16,
-                MaxBurstChars = 16,
-                MaxCharsPerSecond = 800,
                 MaxRecordsPerLine = 16,
                 MaxRecordsPerConnectionPerLine = 2,
                 MidiEventsPerFrame = 128,      // a frame plus its resend would exceed VRChat's 128-event read
@@ -61,21 +53,21 @@ namespace UdonMQTT_Bridge.Tests
         }
 
         [Fact]
-        public void LoadOrCreate_FileFromBeforeMidi_StaysOnKeyboard()
+        public void LoadOrCreate_OldFileWithRemovedFields_LoadsAndFillsMidiDefaults()
         {
             string path = System.IO.Path.GetTempFileName();
             try
             {
-                System.IO.File.WriteAllText(path, "{\"BrokerAddress\":\"b\",\"Port\":1883}");
+                System.IO.File.WriteAllText(path, "{\"BrokerAddress\":\"b\",\"Port\":1883,\"IngressMode\":\"x\",\"ChunkSize\":16,\"MaxCharsPerSecond\":256}");
                 var config = new Config().LoadOrCreateConfig(path);
-                Assert.Equal("keyboard", config.IngressMode);
-                Assert.Equal(!BuildFeatures.KeyboardIngress, config.UsesMidiIngress);
+                Assert.Equal("b", config.BrokerAddress);
                 Assert.Equal("UdonMQTT", config.MidiDeviceName);
                 Assert.Equal(64, config.MidiEventsPerFrame);
                 Assert.Equal(1000, config.MidiQueryAfterMs);
                 Assert.Equal(30, config.MidiAckTimeoutSeconds);
-                Assert.False(config.MidiFallbackToKeyboard);
-                Assert.DoesNotContain("UsesMidiIngress", System.IO.File.ReadAllText(path));
+                string saved = System.IO.File.ReadAllText(path);
+                Assert.DoesNotContain("IngressMode", saved);
+                Assert.DoesNotContain("ChunkSize", saved);
             }
             finally
             {
@@ -84,35 +76,16 @@ namespace UdonMQTT_Bridge.Tests
         }
 
         [Fact]
-        public void LoadOrCreate_NewConfig_DefaultsToMidiWithoutFallback()
+        public void LoadOrCreate_NewConfig_WritesMidiDefaults()
         {
             string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"udonmqtt-{System.Guid.NewGuid():N}.json");
             try
             {
                 var config = new Config().LoadOrCreateConfig(path);
-                Assert.Equal("midi", config.IngressMode);
-                Assert.True(config.UsesMidiIngress);
-                Assert.False(config.MidiFallbackToKeyboard);
+                Assert.Equal("UdonMQTT", config.MidiDeviceName);
                 var reread = new Config().LoadOrCreateConfig(path);
-                Assert.Equal("midi", reread.IngressMode);
-                Assert.False(reread.MidiFallbackToKeyboard);
-            }
-            finally
-            {
-                System.IO.File.Delete(path);
-            }
-        }
-
-        [Fact]
-        public void LoadOrCreate_KeepsExplicitIngressAndFallback()
-        {
-            string path = System.IO.Path.GetTempFileName();
-            try
-            {
-                System.IO.File.WriteAllText(path, "{\"BrokerAddress\":\"b\",\"Port\":1883,\"IngressMode\":\"keyboard\",\"MidiFallbackToKeyboard\":true}");
-                var config = new Config().LoadOrCreateConfig(path);
-                Assert.Equal("keyboard", config.IngressMode);
-                Assert.True(config.MidiFallbackToKeyboard);
+                Assert.Equal("UdonMQTT", reread.MidiDeviceName);
+                Assert.Equal(64, reread.MidiEventsPerFrame);
             }
             finally
             {
@@ -125,9 +98,6 @@ namespace UdonMQTT_Bridge.Tests
         {
             var config = new Config
             {
-                ChunkSize = 128,
-                MaxCharsPerSecond = 800,
-                MaxBurstChars = 1600,
                 MaxMessageSizeBytes = 4096,
                 MaxBatchContainerBytes = 1200,
                 MaxRecordsPerLine = 16,

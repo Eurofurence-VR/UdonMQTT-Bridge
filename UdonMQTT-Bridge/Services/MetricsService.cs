@@ -76,9 +76,9 @@ namespace UdonMQTT_Bridge.Services
         public long MqttMessagesReceived { get; set; }
         public long MqttConnectionChanges { get; set; }
         public int MqttSubscriptions { get; set; }
-        public long KeyboardStringsSent { get; set; }
-        public long KeyboardCharsDroppedQuota { get; set; }
-        public int KeyboardQueueDepth { get; set; }
+        public long IngressLinesSent { get; set; }
+        public long MidiFramesResent { get; set; }
+        public int IngressQueueDepth { get; set; }
         public long WorldBadlines { get; set; }
         public long CommandsRejectedStaleKey { get; set; }
         public long LastPingUnixSeconds { get; set; }
@@ -115,8 +115,8 @@ namespace UdonMQTT_Bridge.Services
                 MqttMessagesReceived = s.MqttMessagesReceived,
                 MqttConnectionChanges = s.MqttConnectionChanges,
                 MqttSubscriptions = s.MqttSubscriptionCount,
-                KeyboardStringsSent = s.KeyboardStringsSent,
-                KeyboardCharsDroppedQuota = s.KeyboardCharsDroppedQuota,
+                IngressLinesSent = s.IngressLinesSent,
+                MidiFramesResent = s.MidiFramesResent,
                 WorldBadlines = s.WorldBadlines,
                 CommandsRejectedStaleKey = s.CommandsRejectedStaleKey,
                 LastPingUnixSeconds = s.LastPingUnixSeconds,
@@ -128,7 +128,7 @@ namespace UdonMQTT_Bridge.Services
 
             int totalQueued = 0;
             foreach (var depth in s.QueueDepths.Values) totalQueued += depth;
-            snap.KeyboardQueueDepth = totalQueued;
+            snap.IngressQueueDepth = totalQueued;
 
             foreach (var kvp in s.Subscriptions.OrderBy(k => k.Key))
             {
@@ -214,7 +214,7 @@ namespace UdonMQTT_Bridge.Services
                 MqttMessagesReceived = (long)GetVal(vals, "udonmqtt_mqtt_messages_received_total"),
                 MqttConnectionChanges = (long)GetVal(vals, "udonmqtt_mqtt_connection_changes_total"),
                 MqttSubscriptions = (int)GetVal(vals, "udonmqtt_mqtt_subscriptions"),
-                KeyboardStringsSent = (long)GetVal(vals, "udonmqtt_keyboard_strings_sent_total"),
+                IngressLinesSent = (long)GetVal(vals, "udonmqtt_ingress_lines_sent_total"),
                 LogLinesProcessed = (long)GetVal(vals, "udonmqtt_log_lines_processed_total"),
                 Errors = (long)GetVal(vals, "udonmqtt_errors_total"),
                 MessagesDroppedOversized = (long)GetVal(vals, "udonmqtt_messages_dropped_oversized_total"),

@@ -5,7 +5,7 @@ using System.Windows;
 namespace UdonMQTT_Bridge.Services
 {
     /// <summary>
-    /// Manages the UdonMQTT bridge workers (KeyboardManager, MQTTManager, LogParser)
+    /// Manages the UdonMQTT bridge workers (IngressManager, MQTTManager, LogParser)
     /// in-process, mirroring the startup/shutdown logic from UdonMQTT.Main().
     /// </summary>
     public sealed class UdonMQTTService : IDisposable
@@ -16,9 +16,9 @@ namespace UdonMQTT_Bridge.Services
 
         private CancellationTokenSource? _cts;
         private Thread? _logParserThread;
-        private Thread? _keyboardThread;
+        private Thread? _ingressThread;
         private UdonMQTT.MQTTManager? _mqttManager;
-        private UdonMQTT.KeyboardManager? _keyboardManager;
+        private UdonMQTT.IngressManager? _ingressManager;
         private GuiConsoleCopy? _consoleCopy;
 
         public bool IsRunning => _cts is { IsCancellationRequested: false };
@@ -28,16 +28,6 @@ namespace UdonMQTT_Bridge.Services
 
         /// <summary>Fired on any thread for every console line produced by the workers.</summary>
         public event Action<string>? LogLine;
-
-        /// <summary>Fired on any thread when the running bridge switched its ingress ("keyboard" / "midi");
-        /// the flag is true for the bridge's own MIDI fallback and its end.</summary>
-        public event Action<string, bool>? IngressModeChanged;
-
-        /// <summary>Current ingress of the running bridge, null while stopped.</summary>
-        public string? IngressMode => _keyboardManager?.IngressMode;
-
-        /// <summary>Switches the running bridge's ingress live; false when stopped or the mode is unknown.</summary>
-        public bool SetIngressMode(string mode) => _keyboardManager?.SetIngressMode(mode) ?? false;
 
         // ── Start ──────────────────────────────────────────────────────────────
         public void Start(UdonMQTT.Config config)
@@ -68,30 +58,29 @@ namespace UdonMQTT_Bridge.Services
             UdonMQTT.PrometheusMetricsNet.StartServer(config);
 
             // Initialise workers
-            _keyboardManager = new UdonMQTT.KeyboardManager(config);
-            _keyboardManager.IngressModeChanged += (mode, automatic) => IngressModeChanged?.Invoke(mode, automatic);
-            _mqttManager = new UdonMQTT.MQTTManager(_keyboardManager, config);
+            _ingressManager = new UdonMQTT.IngressManager(config);
+            _mqttManager = new UdonMQTT.MQTTManager(_ingressManager, config);
             _mqttManager.Connect();
 
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
 
             _logParserThread = new Thread(
-                () => new UdonMQTT.LogParser(_keyboardManager, _mqttManager, config).Run(token))
+                () => new UdonMQTT.LogParser(_ingressManager, _mqttManager, config).Run(token))
             {
                 Name = "UdonMQTT-LogParser",
                 IsBackground = true
             };
 
-            _keyboardThread = new Thread(
-                () => _keyboardManager.Run(token))
+            _ingressThread = new Thread(
+                () => _ingressManager.Run(token))
             {
-                Name = "UdonMQTT-Keyboard",
+                Name = "UdonMQTT-Ingress",
                 IsBackground = true
             };
 
             _logParserThread.Start();
-            _keyboardThread.Start();
+            _ingressThread.Start();
 
             Console.WriteLine("UdonMQTT started.");
             Application.Current.Dispatcher.Invoke(() => Started?.Invoke(this, EventArgs.Empty));
@@ -106,16 +95,16 @@ namespace UdonMQTT_Bridge.Services
             _cts.Cancel();
 
             _logParserThread?.Join(TimeSpan.FromSeconds(5));
-            _keyboardThread?.Join(TimeSpan.FromSeconds(5));
+            _ingressThread?.Join(TimeSpan.FromSeconds(5));
 
             _mqttManager?.Disconnect();
-            _keyboardManager?.Shutdown();
+            _ingressManager?.Shutdown();
             UdonMQTT.PrometheusMetricsNet.StopServer();
 
             _cts.Dispose();
             _cts = null;
             _mqttManager = null;
-            _keyboardManager = null;
+            _ingressManager = null;
 
             // Dispose console capture last so "stopped" message is captured
             _consoleCopy?.Dispose();

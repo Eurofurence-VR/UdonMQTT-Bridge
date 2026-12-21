@@ -16,14 +16,12 @@ namespace UdonMQTT
     {
         private IMqttClient mqttClient;
         private MqttClientOptions mqttOptions;
-        private KeyboardManager keyboardManager;
+        private IngressManager ingressManager;
         private ConcurrentDictionary<int, string> mqttSubscriptions = new ConcurrentDictionary<int, string>();
         public int SubscriptionCount => mqttSubscriptions.Count;
         private string baseTopic;
         private string joinWorldTopic;
         private string bridgeStateTopic;
-        // Remote ingress switch: payload "midi" or "keyboard" (non-retained only)
-        private string ingressSetTopic;
         private string bridgeDroppedTopic;
         private int maxMessageSizeBytes;
         private bool debugMode;
@@ -41,14 +39,13 @@ namespace UdonMQTT
             Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "unknown";
         private readonly string sessionId = Guid.NewGuid().ToString("N").Substring(0, 8);
 
-        public MQTTManager(KeyboardManager _keyboardManager, Config _config)
+        public MQTTManager(IngressManager _ingressManager, Config _config)
         {
-            keyboardManager = _keyboardManager;
+            ingressManager = _ingressManager;
             baseTopic = _config.BaseTopic;
             joinWorldTopic = _config.JoinWorldTopic;
             bridgeStateTopic = baseTopic + "/bridge/state";
             bridgeDroppedTopic = baseTopic + "/bridge/dropped";
-            ingressSetTopic = baseTopic + "/bridge/ingress/set";
             maxMessageSizeBytes = _config.MaxMessageSizeBytes;
             debugMode = _config.DebugMode;
 
@@ -57,27 +54,11 @@ namespace UdonMQTT
             mqttOptions = BuildClientOptions(_config);
 
             mqttClient.ConnectedAsync += OnConnectedAsync;
-            keyboardManager.IngressModeChanged += (mode, automatic) =>
-            {
-                if (mqttClient.IsConnected && !stopping) _ = PublishBridgeState("online");
-            };
 
             mqttClient.ApplicationMessageReceivedAsync += async e =>
             {
                 string topic = e.ApplicationMessage.Topic;
                 var sequence = e.ApplicationMessage.Payload;
-                if (topic == ingressSetTopic)
-                {
-                    if (!e.ApplicationMessage.Retain)
-                    {
-                        string mode = Encoding.UTF8.GetString(sequence.ToArray()).Trim();
-                        if (!keyboardManager.SetIngressMode(mode))
-                            Console.WriteLine(BuildFeatures.KeyboardIngress
-                                ? $"[WARN] Ignoring ingress switch to '{mode}' (expected 'midi' or 'keyboard')."
-                                : $"[WARN] Ignoring ingress switch to '{mode}' (this build sends over MIDI only).");
-                    }
-                    return;
-                }
                 byte[] payload;
                 if (sequence.IsSingleSegment)
                 {
@@ -173,10 +154,6 @@ namespace UdonMQTT
                     }
                 }
 
-                var ingressResult = await SubscribeQos1(ingressSetTopic);
-                if (!SubscribeGranted(ingressResult, ingressSetTopic))
-                    Console.WriteLine($"[WARN] Broker refused {ingressSetTopic} - the ingress can only be switched locally.");
-
                 await PublishBridgeState("online");
             }
             catch (Exception ex)
@@ -247,7 +224,6 @@ namespace UdonMQTT
                 {
                     state,
                     session = sessionId,
-                    ingress = keyboardManager.IngressMode,
                     version = BridgeVersion,
                     timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 });
@@ -347,7 +323,7 @@ namespace UdonMQTT
                     matched = true;
                     int connectionID = subscription.Key;
                     if (debugMode) Console.WriteLine($"[DEBUG] Forwarding message on topic '{topic}' ({payload.Length} bytes) to connectionID {connectionID}.");
-                    bool enqueued = await keyboardManager.SendMQTTData(connectionID, payload);
+                    bool enqueued = await ingressManager.SendMQTTData(connectionID, payload);
                     if (enqueued)
                         PrometheusMetricsNet.RecordSubscriptionForwarded(connectionID, subscription.Value, payload.Length);
                 }
@@ -446,9 +422,9 @@ namespace UdonMQTT
             try
             {
                 int connectionID = Int32.Parse(args[2]);
-                if (connectionID < 0 || connectionID >= KeyboardManager.MAX_USABLE_CONNECTIONS)
+                if (connectionID < 0 || connectionID >= IngressManager.MAX_USABLE_CONNECTIONS)
                 {
-                    // The keyboard channel cannot address this ID — without the guard the
+                    // The ingress cannot address this ID - without the guard the
                     // subscription would persist and match traffic that can never be sent.
                     Console.WriteLine($"Error: SUB with out-of-range connectionID {connectionID}, ignoring.");
                     PrometheusMetricsNet.IncrementError();
@@ -477,26 +453,26 @@ namespace UdonMQTT
                         if (!SubscribeGranted(result, topic))
                         {
                             PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
-                            await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                            await ingressManager.SendMQTTUnsubscribe(connectionID);
                             return;
                         }
                         mqttSubscriptions.TryAdd(connectionID, topic);
                         PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
-                        await keyboardManager.SendMQTTSubscribe(connectionID, topic);
+                        await ingressManager.SendMQTTSubscribe(connectionID, topic);
                         PrometheusMetricsNet.IncrementMqttSubscriptions();
                     }
                     else
                     {
-                        // The world retries SUB when our ack got lost on the keyboard channel - always re-ack,
+                        // The world retries SUB when our ack got lost on the way - always re-ack,
                         // otherwise the world waits forever for a subscription we already hold
                         Console.WriteLine("Duplicate SUB from connectionID: " + connectionID + " for topic: " + topic + ", re-sending ack.");
-                        await keyboardManager.SendMQTTSubscribe(connectionID, topic);
+                        await ingressManager.SendMQTTSubscribe(connectionID, topic);
                     }
                 }
                 else
                 {
                     // Send unsubscribe if topic is invalid
-                    await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                    await ingressManager.SendMQTTUnsubscribe(connectionID);
                 }
             }
             catch (Exception e)
@@ -520,7 +496,7 @@ namespace UdonMQTT
                         await mqttClient.UnsubscribeAsync(removedTopic);
                     }
                     PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
-                    await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                    await ingressManager.SendMQTTUnsubscribe(connectionID);
                     PrometheusMetricsNet.DecrementMqttSubscriptions();
                 }
             }
@@ -535,7 +511,7 @@ namespace UdonMQTT
             try
             {
                 int connectionID = Int32.Parse(args[2]);
-                if (connectionID < 0 || connectionID >= KeyboardManager.MAX_USABLE_CONNECTIONS)
+                if (connectionID < 0 || connectionID >= IngressManager.MAX_USABLE_CONNECTIONS)
                 {
                     Console.WriteLine($"Error: RESUB with out-of-range connectionID {connectionID}, ignoring.");
                     PrometheusMetricsNet.IncrementError();
@@ -559,17 +535,17 @@ namespace UdonMQTT
                     if (!SubscribeGranted(result, topic))
                     {
                         PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
-                        await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                        await ingressManager.SendMQTTUnsubscribe(connectionID);
                         return;
                     }
                     mqttSubscriptions.TryAdd(connectionID, topic);
                     PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
-                    await keyboardManager.SendMQTTResubscribe(connectionID, topic);
+                    await ingressManager.SendMQTTResubscribe(connectionID, topic);
                 }
                 else
                 {
                     PrometheusMetricsNet.UpdateSubscriptionInfo(mqttSubscriptions);
-                    await keyboardManager.SendMQTTUnsubscribe(connectionID);
+                    await ingressManager.SendMQTTUnsubscribe(connectionID);
                 }
             }
             catch (Exception e)
