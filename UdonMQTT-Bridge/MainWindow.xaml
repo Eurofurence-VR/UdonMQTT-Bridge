@@ -609,7 +609,7 @@
 
                                     <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                                Foreground="{StaticResource MutedBrush}"
-                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.5 or newer. Rate limiting below applies to typed lines; line pacing applies to both."/>
+                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.6 or newer. Rate limiting below applies to typed lines; line pacing applies to both."/>
                                 </Grid>
                             </GroupBox>
 
