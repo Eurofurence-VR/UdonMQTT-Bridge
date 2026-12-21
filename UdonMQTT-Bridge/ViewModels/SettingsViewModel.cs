@@ -154,7 +154,11 @@ namespace UdonMQTT_Bridge.ViewModels
         }
 
         // ── Ingress ───────────────────────────────────────────────────────────
-        public IReadOnlyList<string> IngressModes { get; } = new[] { "keyboard", "midi" };
+        public IReadOnlyList<string> IngressModes { get; } =
+            UdonMQTT.BuildFeatures.KeyboardIngress ? new[] { "keyboard", "midi" } : new[] { "midi" };
+
+        /// <summary>False in the default build: the keyboard-only settings are hidden.</summary>
+        public bool KeyboardIngressBuilt => UdonMQTT.BuildFeatures.KeyboardIngress;
 
         public string IngressMode
         {
@@ -240,7 +244,7 @@ namespace UdonMQTT_Bridge.ViewModels
                 ? double.PositiveInfinity
                 : (MaxMessageSizeBytes + 11) * 4.0 / 3.0 / MaxCharsPerSecond + MinLineIntervalMs / 1000.0;
 
-        public bool HasThroughputWarning => WorstLineSeconds > 12.0;
+        public bool HasThroughputWarning => UdonMQTT.BuildFeatures.KeyboardIngress && WorstLineSeconds > 12.0;
         public string ThroughputWarning =>
             $"⚠ Worst-case line occupancy ≈ {WorstLineSeconds:F1} s — the world's pong timeout is 15 s. " +
             "Raise Max Chars/sec or lower Max Message Size.";

@@ -35,9 +35,13 @@ namespace UdonMQTT_Bridge.ViewModels
         }
 
         // ── Ingress transport (switchable while running, keeps the world session) ──
-        public IReadOnlyList<string> IngressModes { get; } = new[] { "keyboard", "midi" };
+        public IReadOnlyList<string> IngressModes { get; } =
+            UdonMQTT.BuildFeatures.KeyboardIngress ? new[] { "keyboard", "midi" } : new[] { "midi" };
 
-        private string _ingressMode = "keyboard";
+        /// <summary>False in the default build: no keyboard ingress, the header shows MIDI without a selector.</summary>
+        public bool KeyboardIngressBuilt => UdonMQTT.BuildFeatures.KeyboardIngress;
+
+        private string _ingressMode = "midi";
         public string IngressMode
         {
             get => _ingressMode;

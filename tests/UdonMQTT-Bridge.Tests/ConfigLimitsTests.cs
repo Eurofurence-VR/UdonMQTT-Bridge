@@ -69,7 +69,7 @@ namespace UdonMQTT_Bridge.Tests
                 System.IO.File.WriteAllText(path, "{\"BrokerAddress\":\"b\",\"Port\":1883}");
                 var config = new Config().LoadOrCreateConfig(path);
                 Assert.Equal("keyboard", config.IngressMode);
-                Assert.False(config.UsesMidiIngress);
+                Assert.Equal(!BuildFeatures.KeyboardIngress, config.UsesMidiIngress);
                 Assert.Equal("UdonMQTT", config.MidiDeviceName);
                 Assert.Equal(64, config.MidiEventsPerFrame);
                 Assert.Equal(1000, config.MidiQueryAfterMs);

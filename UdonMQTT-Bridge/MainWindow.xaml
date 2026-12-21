@@ -73,9 +73,13 @@
                     <TextBlock Text="Ingress" FontSize="12" Foreground="{StaticResource MutedBrush}"
                                VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <ComboBox ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
+                              Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                               Width="104" Padding="8,4,26,4" FontSize="12" MinHeight="0"
                               VerticalAlignment="Center" Margin="0,0,16,0"
                               ToolTip="keyboard: typed into the VRChat window. midi: frames over the virtual MIDI port (VRChat started with --midi=&lt;port&gt;). Switches live, the world session stays."/>
+                    <TextBlock Text="MIDI" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0"
+                               ToolTip="Frames over the virtual MIDI port (VRChat started with --midi=&lt;port&gt;). This build has no keyboard ingress."
+                               Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource InverseBoolToVisibility}}"/>
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
                              Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
                     <TextBlock Text="{Binding BridgeStatus}" FontSize="12"
@@ -576,10 +580,10 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Label Grid.Row="0" Grid.Column="0" Content="Ingress Mode" VerticalAlignment="Center"/>
-                                    <ComboBox Grid.Row="0" Grid.Column="1"
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Ingress Mode" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                                               ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
-                                              ToolTip="Transport at startup. keyboard: lines typed into the VRChat window. midi: frames over a virtual MIDI port (world with UdonMQTT 2.5+, VRChat started with --midi=&lt;port&gt;). The selector in the header switches the running bridge live. Default: midi (a config from before 1.4 stays on keyboard)"/>
+                                              ToolTip="Transport at startup. keyboard: lines typed into the VRChat window. midi: frames over a virtual MIDI port (world with UdonMQTT 2.6+, VRChat started with --midi=&lt;port&gt;). The selector in the header switches the running bridge live. Default: midi (a config from before 1.4 stays on keyboard)"/>
 
                                     <Label Grid.Row="0" Grid.Column="3" Content="MIDI Port" VerticalAlignment="Center"/>
                                     <ComboBox Grid.Row="0" Grid.Column="4" IsEditable="True"
@@ -603,13 +607,13 @@
                                              ToolTip="A line is dropped when the world gives no sign of life (MACK, MNAK or MRDY) for this long. Default: 30, min 5"/>
 
                                     <CheckBox Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center"
-                                              Content="Fall back to keyboard when MIDI fails"
+                                              Content="Fall back to keyboard when MIDI fails" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                                               IsChecked="{Binding MidiFallbackToKeyboard}"
                                               ToolTip="When frames stop reaching VRChat while the world answers (VRChat's MIDI reader died, port muted), type until the next VRChat client starts, then use MIDI again. Off: lines wait for MIDI, or are dropped once VRChat logged a MIDI read error. Default: off"/>
 
                                     <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                                Foreground="{StaticResource MutedBrush}"
-                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.6 or newer. Rate limiting below applies to typed lines; line pacing applies to both."/>
+                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.6 or newer. Line pacing applies to every line; the character limits apply to typed lines (builds with keyboard ingress only)."/>
                                 </Grid>
                             </GroupBox>
 
@@ -633,15 +637,15 @@
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Label Grid.Row="0" Grid.Column="0" Content="Max Chars / sec" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Max Chars / sec" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
                                     <TextBox Grid.Row="0" Grid.Column="1"
-                                             Text="{Binding MaxCharsPerSecond, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding MaxCharsPerSecond, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                                              ToolTip="Token-bucket refill rate (characters per second). Default: 800"
                                              />
 
-                                    <Label Grid.Row="0" Grid.Column="3" Content="Max Burst Chars" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Max Burst Chars" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
-                                             Text="{Binding MaxBurstChars, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding MaxBurstChars, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                                              ToolTip="Maximum accumulated burst size in the token bucket. Default: 1600"
                                              />
 
@@ -651,9 +655,9 @@
                                              ToolTip="Minimum time between keyboard lines (line-delimiter pacing). Default: 100"
                                              />
 
-                                    <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
                                     <TextBox Grid.Row="2" Grid.Column="4"
-                                             Text="{Binding ChunkSize, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding ChunkSize, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                                              ToolTip="Characters sent to the VRChat window per chunk. Default: 16 (VRChat on Unity 6 drops anything past ~16 chars of one burst)"
                                              />
 
@@ -695,9 +699,9 @@
                                              ToolTip="How often the VRChat log file is polled"
                                              />
 
-                                    <Label Grid.Row="0" Grid.Column="3" Content="Chunk Interval (ms)" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Chunk Interval (ms)" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
-                                             Text="{Binding ChunkIntervalMS, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding ChunkIntervalMS, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
                                              ToolTip="Pause between sent keyboard chunks"
                                              />
 

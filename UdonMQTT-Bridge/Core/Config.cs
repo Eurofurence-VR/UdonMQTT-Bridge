@@ -53,8 +53,13 @@ namespace UdonMQTT
         // VRChat client. Off: lines wait for MIDI (or are dropped once VRChat logged a MIDI read error).
         public bool MidiFallbackToKeyboard { get; set; }
 
+        // A build without keyboard ingress sends over MIDI whatever the file says; the stored value is kept
         [System.Text.Json.Serialization.JsonIgnore]
-        public bool UsesMidiIngress =>string.Equals(IngressMode, "midi", StringComparison.OrdinalIgnoreCase);
+        public bool UsesMidiIngress =>
+            !BuildFeatures.KeyboardIngress || string.Equals(IngressMode, "midi", StringComparison.OrdinalIgnoreCase);
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool FallsBackToKeyboard => BuildFeatures.KeyboardIngress && MidiFallbackToKeyboard;
 
         /// <summary>
         /// Central place for all default values.
