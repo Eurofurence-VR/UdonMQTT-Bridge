@@ -200,10 +200,10 @@ namespace UdonMQTT_Bridge.ViewModels
             set { _config.MidiEventsPerFrame = value; OnPropertyChanged(); Dirty(); }
         }
 
-        public int MidiRetransmitAfterMs
+        public int MidiQueryAfterMs
         {
-            get => _config.MidiRetransmitAfterMs;
-            set { _config.MidiRetransmitAfterMs = value; OnPropertyChanged(); Dirty(); }
+            get => _config.MidiQueryAfterMs;
+            set { _config.MidiQueryAfterMs = value; OnPropertyChanged(); Dirty(); }
         }
 
         public int MidiAckTimeoutSeconds

@@ -16,12 +16,14 @@ namespace UdonMQTT
     ///   <item>header CC: channel = 8 | SOL&lt;&lt;2 | EOL&lt;&lt;1 | len&gt;&gt;7, number = seq, value = len &amp; 127</item>
     ///   <item>data Note On / Note Off: 19 payload bits each (number, velocity, channel, Note Off = bit 18)</item>
     ///   <item>trailer CC: channel = checksum&gt;&gt;14, number = checksum &amp; 127, value = (checksum&gt;&gt;7) &amp; 127</item>
+    ///   <item>query CC: channel 0, outside a frame, value = query id; the world answers MRDY &lt;last accepted seq&gt; &lt;id&gt;</item>
     /// </list>
-    /// Flow control: exactly one frame is in flight. The world logs MACK/MNAK per frame and MRDY (its last
-    /// accepted seq) after a second without traffic. VRChat's PortMidi adapter overruns its read buffer beyond
-    /// 128 events per frame, so a frame holds at most 64 events and a resend happens only on MNAK (the corrupt
-    /// frame has been consumed) or on an MRDY that arrives at least RetransmitAfterMs after the send - an MRDY
-    /// written before the frame arrived can never trigger a second copy on top of an unread first one.
+    /// Flow control: exactly one frame is in flight and the world logs MACK or MNAK for it. A frame without an
+    /// answer for QueryAfterMs gets a query. MIDI keeps the order of events, so the MRDY answer covers every
+    /// frame sent before the query: a frame it reports missing is lost and is resent at once. The world writes
+    /// nothing to its log while no frame is under way. VRChat's PortMidi adapter overruns its read buffer
+    /// beyond 128 events per frame, so a frame holds at most 64 events: a late frame and its resend together
+    /// stay within the limit.
     /// </summary>
     internal sealed class MidiIngress : IDisposable
     {
@@ -30,17 +32,15 @@ namespace UdonMQTT
         const int BitsPerEvent = 19;
         const int MaxNaksPerFrame = 3;
 
-        // After a frame time hike the world's MRDY tick can run before VRChat hands over the MIDI events
-        // that waited during the hike, so one MRDY that reports the frame missing is often followed by
-        // its MACK. A resend waits for a second report: the world logs MRDY once per idle second, so
-        // two reports mean it ran a full second more without the frame. Reports read within
-        // MissingReportGuardMs of a transmission may predate the frame's arrival and do not count.
-        const int MissingReportsBeforeResend = 2;
-        const int MissingReportGuardMs = 500;
+        // A query that stays unanswered this long is asked again (the world may sit in a long frame).
+        const int MinQueryRetryMs = 2000;
+        // The world pings every 10 s while its logic runs: a PING this recent means the world runs.
+        const int WorldAliveMs = 15000;
 
         readonly string _deviceName;
         readonly int _maxPayload;
-        readonly int _retransmitAfterMs;
+        readonly int _queryAfterMs;
+        readonly int _queryRetryMs;
         readonly int _ackTimeoutMs;
         readonly bool _debug;
         readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -55,16 +55,19 @@ namespace UdonMQTT
         int _nakSeq = -1;
         bool _nakPending;
         int _readySeq;
+        int _readyQueryId = -1;
         bool _readyPending;
-        long _lastReadyMs = -1;
-        int _lastReadySeq;
+        // The id of the last query sent. An answer carries its query's id, so the answer to a query that was
+        // still under way when its frame got its MACK never counts for the next frame.
+        int _queryId = -1;
+        long _lastWorldPingMs = -1;
 
         int _nextSeq;
         bool _seqSynced;
         volatile bool _awaitingAck;
 
         // Statistics, reported every 10 s while there is traffic
-        long _statFrames, _statBytes, _statLines, _statResends, _statNaks, _statFailures, _statRttSum, _statRttMax;
+        long _statFrames, _statBytes, _statLines, _statResends, _statNaks, _statQueries, _statFailures, _statRttSum, _statRttMax;
         long _statWindowStartMs;
 
         public MidiIngress(Config config)
@@ -72,7 +75,8 @@ namespace UdonMQTT
             _deviceName = config.MidiDeviceName;
             int events = Math.Clamp(config.MidiEventsPerFrame, MinEventsPerFrame, MaxEventsPerFrame);
             _maxPayload = MaxPayloadForEvents(events);
-            _retransmitAfterMs = config.MidiRetransmitAfterMs;
+            _queryAfterMs = config.MidiQueryAfterMs;
+            _queryRetryMs = Math.Max(MinQueryRetryMs, 2 * _queryAfterMs);
             _ackTimeoutMs = config.MidiAckTimeoutSeconds * 1000;
             _debug = config.DebugMode;
             _nextSeq = Random.Shared.Next(128);
@@ -82,10 +86,10 @@ namespace UdonMQTT
         /// <summary>True while a sent frame waits for its acknowledgement; the log parser tails fast then.</summary>
         public bool AwaitingAck => _awaitingAck;
 
-        /// <summary>Resends of one frame (while the world answers with MRDY) after which SendLine gives up and
-        /// reports <see cref="LastFailureUnreachable"/>; 0 = keep resending. One resend is enough once VRChat
+        /// <summary>Unanswered queries (while the world still pings) after which SendLine gives up and reports
+        /// <see cref="LastFailureUnreachable"/>; 0 = keep asking, the line waits for MIDI. One is enough once VRChat
         /// logged a MIDI read error.</summary>
-        public int GiveUpAfterResends { get; set; }
+        public int GiveUpAfterUnanswered { get; set; }
 
         /// <summary>Set by the log parser when VRChat logged an exception in its MIDI reader.</summary>
         public bool ReaderFailed { get; set; }
@@ -93,7 +97,7 @@ namespace UdonMQTT
         /// <summary>True when the last failed SendLine gave up because frames stopped reaching VRChat.</summary>
         public bool LastFailureUnreachable { get; private set; }
 
-        /// <summary>Called after every transmitted frame, so the log parser switches to fast tailing at once.</summary>
+        /// <summary>Called after every transmission, so the log parser switches to fast tailing at once.</summary>
         public Action FrameSent { get; set; }
 
         public string DeviceName => _deviceName;
@@ -114,16 +118,21 @@ namespace UdonMQTT
             _feedback.Set();
         }
 
-        public void OnReady(int seq)
+        public void OnReady(int seq, int queryId)
         {
             lock (_sync)
             {
                 _readySeq = seq;
+                _readyQueryId = queryId;
                 _readyPending = true;
-                _lastReadySeq = seq;
-                _lastReadyMs = _clock.ElapsedMilliseconds;
             }
             _feedback.Set();
+        }
+
+        /// <summary>The world logged a PING: its logic runs, whatever happens to MIDI.</summary>
+        public void OnWorldPing()
+        {
+            lock (_sync) _lastWorldPingMs = _clock.ElapsedMilliseconds;
         }
 
         /// <summary>The world session ended: relearn its last accepted seq before the next frame.</summary>
@@ -145,7 +154,12 @@ namespace UdonMQTT
             LastFailureUnreachable = false;
             if (data.Length == 0) return true;
             if (!EnsureDevice()) return false;
-            if (!_seqSynced && !SyncSeq(ct) && !SendSyncFrame(ct, stillValid)) return false;
+            if (!_seqSynced && !SyncSeq(ct, stillValid))
+            {
+                _statFailures++;
+                PrometheusMetricsNet.IncrementMidiFrames("failed");
+                return false;
+            }
 
             int offset = 0;
             bool first = true;
@@ -169,47 +183,44 @@ namespace UdonMQTT
             return true;
         }
 
-        // Learns the world's last accepted seq from MRDY so the first frame is never mistaken for a duplicate.
-        // An idle world logs MRDY every second. Returns false when none came; the caller then sends a sync frame.
-        bool SyncSeq(CancellationToken ct)
+        // Learns the world's last accepted seq from the answer to a query, so the first frame is never mistaken
+        // for a duplicate.
+        bool SyncSeq(CancellationToken ct, Func<bool> stillValid)
         {
-            long deadline = _clock.ElapsedMilliseconds + 2500;
+            long startMs = _clock.ElapsedMilliseconds;
+            int unanswered = 0;
             while (true)
             {
-                lock (_sync)
+                long askedMs = _clock.ElapsedMilliseconds;
+                int asked = SendQuery();
+                long deadline = askedMs + _queryRetryMs;
+                while (true)
                 {
-                    if (_lastReadyMs >= 0 && _clock.ElapsedMilliseconds - _lastReadyMs < 3000)
+                    if (ct.IsCancellationRequested || !stillValid()) return false;
+                    lock (_sync)
                     {
-                        _nextSeq = (_lastReadySeq + 1) & 127;
-                        _seqSynced = true;
-                        if (_debug) Console.WriteLine($"[DEBUG] MIDI seq synced from MRDY: world last={_lastReadySeq}, next={_nextSeq}");
-                        return true;
+                        if (_readyPending && _readyQueryId == asked)
+                        {
+                            _nextSeq = (_readySeq + 1) & 127;
+                            _seqSynced = true;
+                            _readyPending = false;
+                            if (_debug) Console.WriteLine($"[DEBUG] MIDI seq synced: world last={_readySeq}, next={_nextSeq}");
+                            return true;
+                        }
+                        _readyPending = false;
                     }
+                    long left = deadline - _clock.ElapsedMilliseconds;
+                    if (left <= 0) break;
+                    _feedback.WaitOne((int)Math.Min(left, 250));
                 }
-                long left = deadline - _clock.ElapsedMilliseconds;
-                if (left <= 0 || ct.IsCancellationRequested) break;
-                _feedback.WaitOne((int)Math.Min(left, 250));
+                long now = _clock.ElapsedMilliseconds;
+                if (GiveUp(++unanswered, now)) return false;
+                if (now - Math.Max(startMs, WorldPingMs()) >= _ackTimeoutMs)
+                {
+                    Console.WriteLine($"[WARN] No answer from the world's MIDI ingress in {_ackTimeoutMs / 1000} s - dropping the line.");
+                    return false;
+                }
             }
-            return false;
-        }
-
-        // Without an MRDY the start seq is a guess that may equal the world's last accepted one, and the world
-        // would drop a data frame with that seq as a duplicate. An empty frame (no payload, neither start nor end
-        // of a line) is harmless either way: accepted it becomes the last seq, as a duplicate it already was.
-        // The next seq then differs from the world's last one.
-        bool SendSyncFrame(CancellationToken ct, Func<bool> stillValid)
-        {
-            Console.WriteLine($"[WARN] No MRDY from the world - syncing the MIDI frame sequence with an empty frame (seq {_nextSeq}).");
-            var frame = EncodeFrame(_nextSeq, false, false, Array.Empty<byte>(), 0, 0);
-            if (!SendFrame(frame, _nextSeq, 0, ct, stillValid))
-            {
-                _statFailures++;
-                PrometheusMetricsNet.IncrementMidiFrames("failed");
-                return false;
-            }
-            _nextSeq = (_nextSeq + 1) & 127;
-            _seqSynced = true;
-            return true;
         }
 
         bool SendFrame(List<(int status, int d1, int d2)> frame, int seq, int len, CancellationToken ct, Func<bool> stillValid)
@@ -217,10 +228,10 @@ namespace UdonMQTT
             lock (_sync) { _ackPending = false; _nakPending = false; _readyPending = false; }
             int naks = 0;
             int resends = 0;
-            int missingReports = 0;
-            long firstSentMs = _clock.ElapsedMilliseconds;
-            long sentMs = firstSentMs;
-            long lastLifeSignMs = firstSentMs;
+            int unanswered = 0;
+            long sentMs = _clock.ElapsedMilliseconds;
+            long lastAnswerMs = sentMs;     // the last MACK/MNAK/MRDY, or the last transmission
+            long queryMs = -1;              // the query waiting for its MRDY, -1 = none
             _awaitingAck = true;
             try
             {
@@ -236,7 +247,13 @@ namespace UdonMQTT
                     {
                         if (_ackPending) { ack = _ackSeq == seq; _ackPending = false; }
                         if (_nakPending) { nak = _nakSeq == seq; _nakPending = false; }
-                        if (_readyPending) { ready = true; readySeq = _readySeq; _readyPending = false; }
+                        if (_readyPending)
+                        {
+                            // only the answer to this frame's own query: an older query's answer was taken before the frame
+                            ready = queryMs >= 0 && _readyQueryId == _queryId;
+                            readySeq = _readySeq;
+                            _readyPending = false;
+                        }
                     }
                     long now = _clock.ElapsedMilliseconds;
 
@@ -260,35 +277,37 @@ namespace UdonMQTT
                             return false;
                         }
                         Transmit(frame);
-                        sentMs = lastLifeSignMs = now;
-                        missingReports = 0;
+                        sentMs = lastAnswerMs = now;
+                        queryMs = -1;
+                        unanswered = 0;
                         continue;
                     }
                     if (ready)
                     {
-                        lastLifeSignMs = now;
-                        if (now - sentMs >= MissingReportGuardMs) missingReports++;
-                        if (missingReports >= MissingReportsBeforeResend && now - sentMs >= _retransmitAfterMs)
+                        // the answer to a query: everything sent before it has been read, the frame is lost
+                        lastAnswerMs = now;
+                        queryMs = -1;
+                        unanswered = 0;
+                        _statResends++;
+                        PrometheusMetricsNet.IncrementMidiFrames("resent");
+                        if (_debug) Console.WriteLine($"[DEBUG] MIDI frame {seq} lost (world last={readySeq}) - resending.");
+                        int giveUp = ReaderFailed ? 1 : GiveUpAfterUnanswered;
+                        if (giveUp > 0 && ++resends > giveUp)
                         {
-                            _statResends++;
-                            PrometheusMetricsNet.IncrementMidiFrames("resent");
-                            resends++;
-                            if (_debug) Console.WriteLine($"[DEBUG] MIDI frame {seq} not received (world last={readySeq}) - resending.");
-                            if (resends == 3)
-                                Console.WriteLine($"[WARN] MIDI frame {seq} does not reach VRChat although the world answers - is the MIDI port muted (loopMIDI feedback detection) or VRChat started without --midi={_deviceName}?"
-                                    + (GiveUpAfterResends > 0 ? "" : " The line waits until MIDI works again (keyboard fallback is off)."));
-                            int giveUp = ReaderFailed ? 1 : GiveUpAfterResends;
-                            if (giveUp > 0 && resends > giveUp)
-                            {
-                                LastFailureUnreachable = true;
-                                return false;
-                            }
-                            Transmit(frame);
-                            sentMs = now;
-                            missingReports = 0;
+                            LastFailureUnreachable = true;
+                            return false;
                         }
+                        Transmit(frame);
+                        sentMs = now;
+                        continue;
                     }
-                    if (now - lastLifeSignMs >= _ackTimeoutMs)
+                    if ((queryMs < 0 && now - lastAnswerMs >= _queryAfterMs) || (queryMs >= 0 && now - queryMs >= _queryRetryMs))
+                    {
+                        if (queryMs >= 0 && GiveUp(++unanswered, now)) return false;
+                        SendQuery();
+                        queryMs = now;
+                    }
+                    if (now - Math.Max(lastAnswerMs, WorldPingMs()) >= _ackTimeoutMs)
                     {
                         Console.WriteLine($"[WARN] No MIDI acknowledgement for frame {seq} in {_ackTimeoutMs / 1000} s - dropping the line.");
                         _seqSynced = false;
@@ -300,6 +319,33 @@ namespace UdonMQTT
             {
                 _awaitingAck = false;
             }
+        }
+
+        // A query went unanswered. While the world keeps pinging, MIDI does not reach VRChat: warn once, and give
+        // up when the keyboard fallback may take over (always after a VRChat MIDI read error).
+        bool GiveUp(int unanswered, long now)
+        {
+            if (now - WorldPingMs() >= WorldAliveMs) return false;
+            if (unanswered == 3)
+                Console.WriteLine($"[WARN] The world runs but does not answer over MIDI - is the MIDI port muted (loopMIDI feedback detection) or VRChat started without --midi={_deviceName}?"
+                    + (GiveUpAfterUnanswered > 0 ? "" : " The line waits until MIDI works again (keyboard fallback is off)."));
+            int giveUp = ReaderFailed ? 1 : GiveUpAfterUnanswered;
+            if (giveUp == 0 || unanswered < giveUp) return false;
+            LastFailureUnreachable = true;
+            return true;
+        }
+
+        long WorldPingMs()
+        {
+            lock (_sync) return _lastWorldPingMs;
+        }
+
+        int SendQuery()
+        {
+            _queryId = (_queryId + 1) & 127;
+            _statQueries++;
+            Transmit(new List<(int status, int d1, int d2)> { (0xB0, 0, _queryId) });
+            return _queryId;
         }
 
         void Transmit(List<(int status, int d1, int d2)> frame)
@@ -396,8 +442,8 @@ namespace UdonMQTT
             long span = now - _statWindowStartMs;
             if (span < 10_000) return;
             double avgRtt = _statFrames > 0 ? (double)_statRttSum / _statFrames : 0;
-            Console.WriteLine($"[MIDI] {span / 1000.0:F1}s: {_statLines} lines, {_statFrames} frames, {_statBytes} B ({_statBytes * 1000.0 / span:F0} B/s), rtt avg {avgRtt:F1} ms max {_statRttMax} ms, resends {_statResends}, naks {_statNaks}, failures {_statFailures}");
-            _statLines = _statFrames = _statBytes = _statResends = _statNaks = _statFailures = _statRttSum = _statRttMax = 0;
+            Console.WriteLine($"[MIDI] {span / 1000.0:F1}s: {_statLines} lines, {_statFrames} frames, {_statBytes} B ({_statBytes * 1000.0 / span:F0} B/s), rtt avg {avgRtt:F1} ms max {_statRttMax} ms, queries {_statQueries}, resends {_statResends}, naks {_statNaks}, failures {_statFailures}");
+            _statLines = _statFrames = _statBytes = _statResends = _statNaks = _statQueries = _statFailures = _statRttSum = _statRttMax = 0;
             _statWindowStartMs = now;
         }
 

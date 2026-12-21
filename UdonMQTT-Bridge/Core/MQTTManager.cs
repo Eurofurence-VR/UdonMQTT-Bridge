@@ -452,7 +452,7 @@ namespace UdonMQTT
                     PrometheusMetricsNet.IncrementError();
                     return;
                 }
-                string topic = Encoding.Unicode.GetString(Convert.FromBase64String(args[3]));
+                string topic = LogArg.Decode(args[3]);
                 Console.WriteLine("Subscribing connectionID: " + connectionID + " to topic: " + topic);
 
                 if (topic.StartsWith(baseTopic) && !topic.StartsWith(baseTopic + "/bridge") && IsValidMqttTopicFilter(topic))
@@ -539,7 +539,7 @@ namespace UdonMQTT
                     PrometheusMetricsNet.IncrementError();
                     return;
                 }
-                string topic = Encoding.Unicode.GetString(Convert.FromBase64String(args[3]));
+                string topic = LogArg.Decode(args[3]);
                 Console.WriteLine("Resubscribing connectionID: " + connectionID + " to topic: " + topic);
 
                 if (mqttSubscriptions.TryRemove(connectionID, out string oldTopic))
@@ -585,8 +585,8 @@ namespace UdonMQTT
                     Console.WriteLine("Error: Incorrect number of arguments in MQTT publish request.");
                     return;
                 }
-                string topic = Encoding.Unicode.GetString(Convert.FromBase64String(args[2]));
-                string payload = Encoding.Unicode.GetString(Convert.FromBase64String(args[3]));
+                string topic = LogArg.Decode(args[2]);
+                string payload = LogArg.Decode(args[3]);
 
                 if (!IsValidMqttTopicFilter(topic))
                 {
