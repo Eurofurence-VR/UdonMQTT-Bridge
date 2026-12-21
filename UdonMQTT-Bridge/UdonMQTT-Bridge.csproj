@@ -8,25 +8,32 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Suppress nullable warnings from verbatim-copied Core/ files (UdonMQTT source, no nullable annotations) -->
     <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8625;CS8765</NoWarn>
-    <Version>1.6.1</Version>
+    <Version>1.7.0</Version>
     <AssemblyName>UdonMQTT-Bridge</AssemblyName>
     <RootNamespace>UdonMQTT_Bridge</RootNamespace>
     <ApplicationIcon>Assets\mqtt_icon.ico</ApplicationIcon>
     <StartupObject>UdonMQTT_Bridge.App</StartupObject>
   </PropertyGroup>
 
+  <!-- Keyboard ingress (PostMessage WM_CHAR into the VRChat window) is left out unless built with
+       -p:KeyboardIngress=true; the default build sends over MIDI only. -->
+  <PropertyGroup>
+    <KeyboardIngress Condition="'$(KeyboardIngress)' == ''">false</KeyboardIngress>
+    <DefineConstants Condition="'$(KeyboardIngress)' == 'true'">$(DefineConstants);KEYBOARD_INGRESS</DefineConstants>
+  </PropertyGroup>
+
   <!-- NuGet packages (same as UdonMQTT core + WPF extras) -->
   <ItemGroup>
     <PackageReference Include="Melanchall.DryWetMidi"                     Version="8.0.3" />
-    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces"             Version="10.0.0" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces"             Version="10.0.16" />
     <PackageReference Include="Microsoft.CSharp"                          Version="4.7.0" />
     <PackageReference Include="MQTTnet"                                   Version="5.0.1.1416" />
     <PackageReference Include="prometheus-net"                            Version="8.2.1" />
     <PackageReference Include="System.Data.DataSetExtensions"             Version="4.5.0" />
-    <PackageReference Include="System.IO.Pipelines"                       Version="10.0.0" />
+    <PackageReference Include="System.IO.Pipelines"                       Version="10.0.16" />
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe"    Version="6.1.2" />
-    <PackageReference Include="System.Text.Encodings.Web"                 Version="10.0.0" />
-    <PackageReference Include="System.Text.Json"                          Version="10.0.0" />
+    <PackageReference Include="System.Text.Encodings.Web"                 Version="10.0.16" />
+    <PackageReference Include="System.Text.Json"                          Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

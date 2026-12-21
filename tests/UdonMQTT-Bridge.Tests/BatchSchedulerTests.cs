@@ -6,9 +6,10 @@ namespace UdonMQTT_Bridge.Tests
 {
     /// <summary>
     /// TB2 batch-fill drain rules (BuildDataBatchLine / BuildHelperLine).
-    /// KeyboardManager keeps its knobs in static fields, so these tests must not run
-    /// in parallel with each other — xunit runs tests within one class sequentially.
+    /// KeyboardManager keeps its knobs in static fields, so every test class that constructs one
+    /// sits in the same xunit collection and runs sequentially.
     /// </summary>
+    [Collection("KeyboardManager statics")]
     public class BatchSchedulerTests
     {
         private static KeyboardManager NewManager(

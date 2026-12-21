@@ -1,5 +1,7 @@
 # Keyboard Ingress - Character Delivery Semantics
 
+Keyboard ingress is compiled in only with `-p:KeyboardIngress=true` ([Build options](../README.md#build-options)); the default build and the releases send over MIDI.
+
 How characters sent by the bridge travel into an Udon script, and the Unity input-buffer rules the design depends on. Researched and verified against the Unity 2022.3 documentation, [UnityCsReference](https://github.com/Unity-Technologies/UnityCsReference/blob/2022.3/Modules/InputLegacy/Input.bindings.cs), player-loop references, and the VRChat creator docs (VRChat currently runs Unity 2022.3.22f1, legacy Input Manager).
 
 Terminology note: the bridge **sends** characters to the VRChat window as standard Win32 window messages - the same mechanism a keyboard uses. Nothing is injected into the VRChat process; see [Sending, not injection](#sending-not-injection) below and the TOS section in the [README](../README.md#vrchat-tos-compliance).

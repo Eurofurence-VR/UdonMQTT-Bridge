@@ -17,17 +17,17 @@ namespace UdonMQTT
         [DllImport("user32.dll", SetLastError = true)]
         static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
+        [DllImport("user32.dll")]
+        static extern bool IsWindow(IntPtr hWnd);
+
+        const string VRCHAT_WINDOW_TITLE = "VRChat";
+
+#if KEYBOARD_INGRESS
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
         const int ERROR_NOT_ENOUGH_QUOTA = 1816; // Win32 posted-message quota (10k/queue)
-
-        [DllImport("user32.dll")]
-        static extern bool IsWindow(IntPtr hWnd);
-
-
         const uint WM_CHAR = 0x0102; // Sends a character input
-        const string VRCHAT_WINDOW_TITLE = "VRChat";
 
         // Line delimiter typed after each base64 line. A plain printable ASCII char
         // outside the base64 alphabet — deliberately NOT '\n': Enter is the one key
@@ -35,6 +35,7 @@ namespace UdonMQTT
         // The world treats '|' as the ONLY terminator; stray '\n'/'\r' are skipped
         // by its decoder as non-base64 chars.
         const char LINE_DELIMITER = '|';
+#endif
 
         public const int MAX_ACTIVE_CONNECTIONS = 256;
         public const int MAX_USABLE_CONNECTIONS = 255;
@@ -74,7 +75,9 @@ namespace UdonMQTT
 
         // ---- Torn-line guards ----
         private int _resetGeneration;              // incremented by Reset(); a batch assembled across a reset is discarded
+#if KEYBOARD_INGRESS
         private volatile bool _needResidueFlush = true; // post a bare '|' before the first line after startup / window (re)acquire / reset
+#endif
 
         // ---- Ingress transport ----
         private readonly Config _config;
@@ -187,7 +190,7 @@ namespace UdonMQTT
             double worstLineSeconds =
                 (maxMessageSizeBytes + 11) * 4.0 / 3.0 / maxCharsPerSecond
                 + minLineIntervalMs / 1000.0;
-            bool mayType = !_config.UsesMidiIngress || _config.MidiFallbackToKeyboard;
+            bool mayType = !_config.UsesMidiIngress || _config.FallsBackToKeyboard;
             if (worstLineSeconds > 12.0 && mayType)
                 Console.WriteLine($"[WARN] Worst-case line occupancy ~{worstLineSeconds:F1}s approaches the world's 15s pong timeout — check MaxCharsPerSecond / MaxMessageSizeBytes.");
 
@@ -209,6 +212,8 @@ namespace UdonMQTT
             PrometheusMetricsNet.SetQueueDepthProvider(GetQueueDepths);
 
             this._config = _config;
+            if (!BuildFeatures.KeyboardIngress && string.Equals(_config.IngressMode, "keyboard", StringComparison.OrdinalIgnoreCase))
+                Console.WriteLine("[WARN] IngressMode is keyboard, but this build has no keyboard ingress - sending over MIDI.");
             if (_config.UsesMidiIngress) SetIngressMode("midi");
         }
 
@@ -216,8 +221,10 @@ namespace UdonMQTT
         /// switched by itself (MIDI fallback / its end) rather than on request.</summary>
         public event Action<string, bool> IngressModeChanged;
 
+#if KEYBOARD_INGRESS
         // Set while the MIDI fallback typed on; the next VRChat client brings MIDI back
         private volatile bool _fallbackActive;
+#endif
 
         public string IngressMode => _useMidi ? "midi" : "keyboard";
 
@@ -225,16 +232,18 @@ namespace UdonMQTT
         /// Switches the ingress transport at runtime; queues and the world session stay as they are. The line
         /// being sent finishes on the old transport. To keyboard: a residue '|' clears the world's typed-line
         /// accumulator first. To MIDI: the frame seq is relearned from the world's next MRDY.
-        /// Returns false for an unknown mode.
+        /// Returns false for an unknown mode, and for keyboard in a build without keyboard ingress.
         /// </summary>
         public bool SetIngressMode(string mode) => SwitchIngress(mode, automatic: false);
 
         private bool SwitchIngress(string mode, bool automatic)
         {
+#if KEYBOARD_INGRESS
             if (!automatic) _fallbackActive = false;
+#endif
             bool midi;
             if (string.Equals(mode, "midi", StringComparison.OrdinalIgnoreCase)) midi = true;
-            else if (string.Equals(mode, "keyboard", StringComparison.OrdinalIgnoreCase)) midi = false;
+            else if (BuildFeatures.KeyboardIngress && string.Equals(mode, "keyboard", StringComparison.OrdinalIgnoreCase)) midi = false;
             else return false;
 
             lock (_ingressLock)
@@ -245,15 +254,13 @@ namespace UdonMQTT
                     _midi ??= new MidiIngress(_config)
                     {
                         FrameSent = _midiFrameSent,
-                        GiveUpAfterUnanswered = _config.MidiFallbackToKeyboard ? 3 : 0,
+                        GiveUpAfterUnanswered = _config.FallsBackToKeyboard ? 3 : 0,
                     };
                     _midi.Reset();
-                    _needResidueFlush = false;
                 }
-                else
-                {
-                    _needResidueFlush = true;
-                }
+#if KEYBOARD_INGRESS
+                _needResidueFlush = !midi;
+#endif
                 _useMidi = midi;
             }
             Console.WriteLine($"Ingress transport: {IngressMode}.");
@@ -425,7 +432,9 @@ namespace UdonMQTT
             {
                 messageBuffer[i] = new ConcurrentQueue<ConnectionResponse>();
             }
+#if KEYBOARD_INGRESS
             _needResidueFlush = !_useMidi;
+#endif
             _midi?.Reset();
             _workAvailable.Set();
         }
@@ -551,6 +560,7 @@ namespace UdonMQTT
 
         // ── Typing ─────────────────────────────────────────────────────────────────
 
+#if KEYBOARD_INGRESS
         private bool PostChar(IntPtr hWnd, char c)
         {
             if (PostMessage(hWnd, WM_CHAR, (IntPtr)c, IntPtr.Zero)) return true;
@@ -619,6 +629,7 @@ namespace UdonMQTT
             StampLineDelimiter();
             return true;
         }
+#endif
 
         public void Run(CancellationToken cts)
         {
@@ -667,6 +678,7 @@ namespace UdonMQTT
                         windowPid = pid;
                         if (debugMode) Console.WriteLine($"[DEBUG] VRChat window found! PID={pid}");
                         windowFound = true;
+#if KEYBOARD_INGRESS
                         if (_fallbackActive)
                         {
                             // a new VRChat client has a fresh MIDI reader
@@ -675,6 +687,7 @@ namespace UdonMQTT
                             SwitchIngress("midi", automatic: true);
                         }
                         _needResidueFlush = !_useMidi; // a half-typed line may sit in the world's accumulator
+#endif
                         PrometheusMetricsNet.SetWindowFound(true);
                         PrometheusMetricsNet.SetVrchatStarted(true);
                     }
@@ -685,6 +698,7 @@ namespace UdonMQTT
                     }
                 }
 
+#if KEYBOARD_INGRESS
                 // Residue flush: a bare '|' clears any partial line left in the world's
                 // keyboard accumulator (bridge restart, window loss, quota abort, reset).
                 // The world treats an empty line as a no-op, so this is always safe.
@@ -707,6 +721,7 @@ namespace UdonMQTT
                     }
                     continue;
                 }
+#endif
 
                 bool helperPending = messageBuffer[HELPER_CONNECTION_ID].Count > 0;
                 bool dataPending = messageBuffer.Take(MAX_USABLE_CONNECTIONS).Sum(queue => queue?.Count ?? 0) > 0;
@@ -757,7 +772,9 @@ namespace UdonMQTT
                     if (debugMode) Console.WriteLine($"[DEBUG] MIDI line: {Preview(container)}");
                     bool sent = midi.SendLine(Encoding.UTF8.GetBytes(container), cts,
                         () => Volatile.Read(ref _resetGeneration) == gen);
-                    if (sent || !midi.LastFailureUnreachable || !_config.MidiFallbackToKeyboard)
+#if KEYBOARD_INGRESS
+                    if (sent || !midi.LastFailureUnreachable || !_config.FallsBackToKeyboard)
+#endif
                     {
                         StampLineDelimiter();
                         if (sent)
@@ -767,6 +784,7 @@ namespace UdonMQTT
                         }
                         continue;
                     }
+#if KEYBOARD_INGRESS
 
                     // Frames stopped reaching VRChat while the world answers: its MIDI reader is gone (a PortMidi
                     // overrun leaves it dead until the client restarts) or the port is muted. Type this line and
@@ -779,8 +797,10 @@ namespace UdonMQTT
                     WaitForChars(1);
                     if (PostChar(hWnd, LINE_DELIMITER)) StampLineDelimiter();
                     WaitForLineSlot();
+#endif
                 }
 
+#if KEYBOARD_INGRESS
                 if (debugMode) Console.WriteLine($"[DEBUG] Typing line: {Preview(container)}");
 
                 if (TypeLine(hWnd, Convert.ToBase64String(Encoding.UTF8.GetBytes(container)), cts))
@@ -789,6 +809,7 @@ namespace UdonMQTT
                     PrometheusMetricsNet.IncrementKeyboardRecordsSent(recordCount);
                     if (debugMode) Console.WriteLine("[DEBUG] Line sent!");
                 }
+#endif
             }
         }
     }

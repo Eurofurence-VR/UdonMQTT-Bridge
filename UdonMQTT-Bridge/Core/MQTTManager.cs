@@ -72,7 +72,9 @@ namespace UdonMQTT
                     {
                         string mode = Encoding.UTF8.GetString(sequence.ToArray()).Trim();
                         if (!keyboardManager.SetIngressMode(mode))
-                            Console.WriteLine($"[WARN] Ignoring ingress switch to '{mode}' (expected 'midi' or 'keyboard').");
+                            Console.WriteLine(BuildFeatures.KeyboardIngress
+                                ? $"[WARN] Ignoring ingress switch to '{mode}' (expected 'midi' or 'keyboard')."
+                                : $"[WARN] Ignoring ingress switch to '{mode}' (this build sends over MIDI only).");
                     }
                     return;
                 }
