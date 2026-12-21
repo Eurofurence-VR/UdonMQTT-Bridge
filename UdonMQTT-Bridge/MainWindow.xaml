@@ -592,10 +592,10 @@
                                              Text="{Binding MidiEventsPerFrame, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Note/CC events per frame (147 payload bytes at 64). VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that. Default: 64, max 64"/>
 
-                                    <Label Grid.Row="2" Grid.Column="3" Content="MIDI Resend After (ms)" VerticalAlignment="Center"/>
+                                    <Label Grid.Row="2" Grid.Column="3" Content="MIDI Query After (ms)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="2" Grid.Column="4"
-                                             Text="{Binding MidiRetransmitAfterMs, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="A frame is resent when two of the world's MRDY lines say it is missing and the frame is at least this old. Must stay above the world's 1 s MRDY interval. Default: 1500, min 1100"/>
+                                             Text="{Binding MidiQueryAfterMs, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="A frame without an answer this long gets a query; the world answers with its last accepted frame, and a frame it reports missing is resent at once. Default: 1000, min 250"/>
 
                                     <Label Grid.Row="4" Grid.Column="0" Content="MIDI ACK Timeout (sec)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="4" Grid.Column="1"

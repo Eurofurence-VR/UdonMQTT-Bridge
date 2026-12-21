@@ -16,10 +16,6 @@ namespace UdonMQTT
         const int KEY_SESSION_LENGTH = 4;
         const string KEY_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-        // A world from before UdonMQTT 2.5.1 that stays online across a quick bridge restart never
-        // re-subscribes. Withholding PONGs past its 15 s pong timeout makes it reconnect, and the
-        // reconnect re-subscribes every consumer.
-        const int STALE_WORLD_PONG_PAUSE_SECONDS = 16;
         const string BEHAVIOUR_JOINWORLD_TAG = "[Behaviour] Joining wrld";
         const string UDONMQTT_TAG = "[UdonMQTT]";
         byte[] lineSeparator = Encoding.UTF8.GetBytes("\r\n");
@@ -61,11 +57,6 @@ namespace UdonMQTT
         private DateTime lastPingTime = DateTime.MinValue;
         private bool worldOnline = false;
         private bool onlineSeenThisSession = false;
-
-        // Stale world: no ONLINE between this session's first PONG and the next PING means the world was
-        // already online with the previous bridge session and still assumes its subscriptions.
-        private bool staleWorldChecked = false;
-        private DateTime withholdPongsUntil = DateTime.MinValue;
 
         // Rate limit for stale-key warnings (they can arrive in bursts)
         private DateTime lastStaleKeyWarn = DateTime.MinValue;
@@ -468,11 +459,11 @@ namespace UdonMQTT
             // Log lines are expected to be in this format, separated by spaces, with arbitrary data arguments in base64
             // 2021.03.16 20:00:01 Log        -  [UdonMQTT] RESET
             // 2021.01.01 00:00:00 Log        -  [UdonMQTT] PING
-            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey SUB connectionID base64encoded_UTF8_topic_string
+            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey SUB connectionID topic
             // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey UNSUB connectionID
-            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey RESUB connectionID base64encoded_UTF8_topic_string
-            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey PUB base64encoded_UTF8_topic_string base64encoded_UTF8_data_string
-            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey PUBR base64encoded_UTF8_topic_string base64encoded_UTF8_data_string
+            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey RESUB connectionID topic
+            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey PUB topic data
+            // 2021.01.01 00:00:00 Log        -  [UdonMQTT] connectionKey PUBR topic data   (topic and data escaped as LogArg describes)
             if (line.Length >= 34 + UDONMQTT_TAG.Length &&
                 string.CompareOrdinal(line, 34, UDONMQTT_TAG, 0, UDONMQTT_TAG.Length) == 0)
             {
@@ -514,7 +505,9 @@ namespace UdonMQTT
                             if (TryParseSeq(args, out int nakSeq)) keyboardManager.OnMidiNak(nakSeq);
                             break;
                         case "MRDY":
-                            if (TryParseSeq(args, out int readySeq)) keyboardManager.OnMidiReady(readySeq);
+                            // [UdonMQTT] MRDY <seq> <query id>: the answer to the bridge's query <query id>
+                            if (TryParseSeq(args, out int readySeq))
+                                keyboardManager.OnMidiReady(readySeq, args.Length > 2 && int.TryParse(args[2], out int queryId) ? queryId : -1);
                             break;
                         default:
                             // Keyed command shape but neither the current key, the grace-period
@@ -576,8 +569,6 @@ namespace UdonMQTT
             keyboardManager.Reset();
             mqttManager.Reset();
             firstPingReceived = false;
-            staleWorldChecked = false;
-            withholdPongsUntil = DateTime.MinValue;
             oldConnectionKey = connectionKey;
             oldKeyExpiryTime = DateTime.Now + keyGracePeriod;
             keySession = NewKeySession();
@@ -598,23 +589,12 @@ namespace UdonMQTT
                 PrometheusMetricsNet.SetWorldConnected(true);
             }
 
-            if (DateTime.Now < withholdPongsUntil)
-                return;
+            keyboardManager.OnWorldPing();
 
             if (!firstPingReceived)
             {
                 Console.WriteLine("First PING received from World. Sending PONG, we should be online soon.");
                 firstPingReceived = true;
-            }
-            else if (!onlineSeenThisSession && !staleWorldChecked)
-            {
-                // A world that was offline logs ONLINE on the first PONG, and a 2.5.1+ world logs it when the
-                // key's session part changes. Neither happened: the world is online with the previous bridge
-                // session's subscriptions, which this session does not have.
-                staleWorldChecked = true;
-                withholdPongsUntil = DateTime.Now.AddSeconds(STALE_WORLD_PONG_PAUSE_SECONDS);
-                Console.WriteLine($"[WARN] The world stayed online across the bridge restart without re-subscribing (UdonMQTT before 2.5.1). Withholding PONGs for {STALE_WORLD_PONG_PAUSE_SECONDS} s so it reconnects and subscribes again.");
-                return;
             }
             keyboardManager.SendPingResponse(connectionKey);
         }

@@ -245,7 +245,7 @@ namespace UdonMQTT
                     _midi ??= new MidiIngress(_config)
                     {
                         FrameSent = _midiFrameSent,
-                        GiveUpAfterResends = _config.MidiFallbackToKeyboard ? 3 : 0,
+                        GiveUpAfterUnanswered = _config.MidiFallbackToKeyboard ? 3 : 0,
                     };
                     _midi.Reset();
                     _needResidueFlush = false;
@@ -285,7 +285,8 @@ namespace UdonMQTT
             if (_midi != null) _midi.ReaderFailed = true;
         }
         public void OnMidiNak(int seq) => _midi?.OnNak(seq);
-        public void OnMidiReady(int seq) => _midi?.OnReady(seq);
+        public void OnMidiReady(int seq, int queryId) => _midi?.OnReady(seq, queryId);
+        public void OnWorldPing() => _midi?.OnWorldPing();
 
         public void Shutdown()
         {

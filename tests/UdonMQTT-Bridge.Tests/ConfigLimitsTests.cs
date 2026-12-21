@@ -46,13 +46,13 @@ namespace UdonMQTT_Bridge.Tests
                 MaxRecordsPerLine = 16,
                 MaxRecordsPerConnectionPerLine = 2,
                 MidiEventsPerFrame = 128,      // a frame plus its resend would exceed VRChat's 128-event read
-                MidiRetransmitAfterMs = 500,   // below the world's 1 s MRDY interval
+                MidiQueryAfterMs = 100,
                 MidiAckTimeoutSeconds = 1,
             };
 
             Assert.True(Config.ApplyLimits(config));
             Assert.Equal(MidiIngress.MaxEventsPerFrame, config.MidiEventsPerFrame);
-            Assert.Equal(1100, config.MidiRetransmitAfterMs);
+            Assert.Equal(250, config.MidiQueryAfterMs);
             Assert.Equal(5, config.MidiAckTimeoutSeconds);
 
             config.MidiEventsPerFrame = 1;
@@ -72,7 +72,7 @@ namespace UdonMQTT_Bridge.Tests
                 Assert.False(config.UsesMidiIngress);
                 Assert.Equal("UdonMQTT", config.MidiDeviceName);
                 Assert.Equal(64, config.MidiEventsPerFrame);
-                Assert.Equal(1500, config.MidiRetransmitAfterMs);
+                Assert.Equal(1000, config.MidiQueryAfterMs);
                 Assert.Equal(30, config.MidiAckTimeoutSeconds);
                 Assert.False(config.MidiFallbackToKeyboard);
                 Assert.DoesNotContain("UsesMidiIngress", System.IO.File.ReadAllText(path));

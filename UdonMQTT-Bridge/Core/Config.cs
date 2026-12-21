@@ -46,7 +46,8 @@ namespace UdonMQTT
         public string IngressMode { get; set; }
         public string MidiDeviceName { get; set; }
         public int MidiEventsPerFrame { get; set; }
-        public int MidiRetransmitAfterMs { get; set; }
+        // A frame without an answer this long gets a query; the world answers with its last accepted frame
+        public int MidiQueryAfterMs { get; set; }
         public int MidiAckTimeoutSeconds { get; set; }
         // Opt-in: when frames stop reaching VRChat (its MIDI reader died, port muted), type on until the next
         // VRChat client. Off: lines wait for MIDI (or are dropped once VRChat logged a MIDI read error).
@@ -95,7 +96,7 @@ namespace UdonMQTT
                 IngressMode = "midi",                   // a config file without the field predates MIDI and stays on keyboard
                 MidiDeviceName = "UdonMQTT",
                 MidiEventsPerFrame = 64,                // VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that
-                MidiRetransmitAfterMs = 1500,           // above the world's 1 s MRDY interval, so an MRDY that crossed the frame never resends it
+                MidiQueryAfterMs = 1000,
                 MidiAckTimeoutSeconds = 30,
                 MidiFallbackToKeyboard = false
             };
@@ -326,9 +327,9 @@ namespace UdonMQTT
                 changed = true;
             }
 
-            if (config.MidiRetransmitAfterMs <= 0)
+            if (config.MidiQueryAfterMs <= 0)
             {
-                config.MidiRetransmitAfterMs = defaultConfig.MidiRetransmitAfterMs;
+                config.MidiQueryAfterMs = defaultConfig.MidiQueryAfterMs;
                 changed = true;
             }
 
@@ -455,10 +456,10 @@ namespace UdonMQTT
                 changed = true;
             }
 
-            // Above the world's 1 s MRDY interval: an MRDY written before a frame arrived must never resend it
-            if (config.MidiRetransmitAfterMs > 0 && config.MidiRetransmitAfterMs < 1100)
+            // Every query that a frame time hike delays is answered with one log line after the hike
+            if (config.MidiQueryAfterMs > 0 && config.MidiQueryAfterMs < 250)
             {
-                config.MidiRetransmitAfterMs = 1100;
+                config.MidiQueryAfterMs = 250;
                 changed = true;
             }
 
