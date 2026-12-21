@@ -27,19 +27,9 @@ UdonMQTT-Bridge adds:
 - [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (Desktop)
 - VRChat running locally (for log parsing and MIDI)
 - An accessible MQTT broker
-- A world with UdonMQTT 2.6 or newer (see [Compatibility](#compatibility))
+- A world with the UdonMQTT package
 - A virtual MIDI port (e.g. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with feedback detection off, see [MIDI Ingress](#midi-ingress)) and VRChat started with `--midi=<port>`
 
-### Compatibility
-
-The bridge and the world package change their log format together, so a world needs a matching bridge:
-
-| UdonMQTT-Bridge | UdonMQTT (world) |
-|---|---|
-| 1.6 and newer | 2.6 or newer. Escaped-text log arguments, MIDI loss recovery by query. |
-| 1.4 - 1.5 | 2.5. Recovery after a quick bridge restart needs 1.5 with 2.5.1. |
-
-1.6 and newer do not read the base64 log arguments of worlds before UdonMQTT 2.6, and older bridges do not read the escaped text of 2.6 and newer.
 
 ---
 
