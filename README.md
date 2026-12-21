@@ -1,6 +1,8 @@
 # UdonMQTT-Bridge
 
-UdonMQTT is a bidirectional MQTT bridge for VRChat worlds, enabling real-time communication between in-world UdonSharp behaviours and external MQTT brokers. This is the desktop release - the same bridge engine with a WPF interface instead of a console window.
+UdonMQTT is a bidirectional MQTT bridge for VRChat worlds, enabling real-time communication between in-world UdonSharp behaviours and external MQTT brokers. UdonMQTT-Bridge is the desktop helper app that runs next to VRChat; the world side is the [UdonMQTT Unity package](https://github.com/Eurofurence-VR/UdonMQTT), whose README covers the world setup, the scripting API and the wire protocol.
+
+![UdonMQTT-Bridge Status tab with a world online](docs/images/bridge-status.png)
 
 ---
 
@@ -27,7 +29,7 @@ UdonMQTT-Bridge adds:
 - [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (Desktop)
 - VRChat running locally (for log parsing and MIDI)
 - An accessible MQTT broker
-- A world with the UdonMQTT package
+- A world with the [UdonMQTT package](https://github.com/Eurofurence-VR/UdonMQTT)
 - A virtual MIDI port (e.g. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with feedback detection off, see [MIDI Ingress](#midi-ingress)) and VRChat started with `--midi=<port>`
 
 
@@ -81,6 +83,8 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 | **Messages & Monitoring** | Prometheus host, Prometheus port |
 | **Debug** | Debug mode toggle |
 
+![UdonMQTT-Bridge Settings tab](docs/images/bridge-settings.png)
+
 **Test Connection** connects to the broker with the current (unsaved) values and reports the result without starting the bridge. Values are validated and clamped to the wire-protocol hard limits on save. **Save & Restart** (shown while the bridge runs) applies changes immediately. **Reset Defaults** restores all fields to built-in defaults without saving. **Reload** discards unsaved edits and reloads from disk.
 
 ---
@@ -89,7 +93,7 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 
 - **Connection key rotation**: the bridge generates a random key `<session>-<key>` (4 + 8 alphanumeric characters), rotated on a configurable interval with a grace period for the old key. Log commands must include the current key to be processed, preventing stale log replay. The session part stays the same across rotations and changes with every bridge session.
 - **Topic restriction**: All MQTT operations are restricted to the configured `BaseTopic` prefix. Publishing or subscribing to topics outside this prefix (or under the reserved `bridge/` subtopic) is rejected.
-- **User whitelist**: in the world only a player listed in the manager's `whitelistedUsers` can be the bridge client; with a UdonMQTT Security Manager, exactly one of them is, chosen automatically or by the instance owner. Every other client writes no commands and receives nothing.
+- **Bridge client**: which player in the world runs the bridge is decided in the world (whitelist and optional security manager, see the [UdonMQTT package](https://github.com/Eurofurence-VR/UdonMQTT)); every other client writes no commands and receives nothing.
 
 ---
 
@@ -103,7 +107,7 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 
 ## MIDI Ingress
 
-The bridge sends each TB2 line as frames over a MIDI output. The world's `UdonMQTTMidiIngress` (part of the UdonMQTT Manager prefab since UdonMQTT 2.5) reassembles the lines and hands them to the manager's record parser.
+The bridge sends each TB2 line as frames over a MIDI output that VRChat reads; the world reassembles them (the frame layout is in the [UdonMQTT package's protocol reference](https://github.com/Eurofurence-VR/UdonMQTT#protocol-reference)).
 
 **Setup**
 
@@ -118,7 +122,7 @@ The bridge sends each TB2 line as frames over a MIDI output. The world's `UdonMQ
 3. Start VRChat with `--midi=UdonMQTT` (VRChat opens the first input whose name contains that text). The bridge checks the argument in the log and warns when it is missing or names another port.
 4. `MidiDeviceName` `UdonMQTT` is the default of a new configuration.
 
-**Frames and flow control** - a frame is a Control Change header (sequence number, length, start/end of line), Note On / Note Off events carrying 19 payload bits each, and a Control Change trailer with a Fletcher-16 checksum. VRChat's PortMidi adapter reads at most 128 events per frame and overruns its buffer beyond that, so a frame holds at most 64 events (147 payload bytes) and only one frame is in flight. The world acknowledges in the log: `[UdonMQTT] MACK <seq>` (accepted) or `MNAK <seq>` (arrived corrupt, sent again at once). A frame without an answer for `MidiQueryAfterMs` gets a query (one Control Change outside a frame, its value a query id), which the world answers with `MRDY <seq> <id>`, its last accepted frame. Only the answer to the frame's own query counts. MIDI keeps the order of events, so the query reaches the world after the frame, also when a frame time hike delayed both: a frame the answer reports missing is lost and is sent again at once. The world writes nothing to its log while no frame is under way, and a duplicate is acknowledged again and dropped by its sequence number. A frame plus its resend stay within VRChat's 128 events. Throughput follows the frame rate: one frame per rendered frame (about 2.7 KB/s at 20 fps, 13-17 KB/s unlocked).
+**Flow control** - VRChat's PortMidi adapter reads at most 128 events per frame and overruns its buffer beyond that, so a frame holds at most 64 events (147 payload bytes) and only one frame is in flight. The world acknowledges in the log: `[UdonMQTT] MACK <seq>` (accepted) or `MNAK <seq>` (arrived corrupt, sent again at once). A frame without an answer for `MidiQueryAfterMs` gets a query (one Control Change outside a frame, its value a query id), which the world answers with `MRDY <seq> <id>`, its last accepted frame. Only the answer to the frame's own query counts. MIDI keeps the order of events, so the query reaches the world after the frame, also when a frame time hike delayed both: a frame the answer reports missing is lost and is sent again at once. The world writes nothing to its log while no frame is under way, and a duplicate is acknowledged again and dropped by its sequence number. A frame plus its resend stay within VRChat's 128 events. Throughput follows the frame rate: one frame per rendered frame (about 2.7 KB/s at 20 fps, 13-17 KB/s unlocked).
 
 **When MIDI fails** - after a PortMidi overrun (another MIDI sender on the port, heavy MIDI input) VRChat logs `Index was outside the bounds of the array` from `VRCMidiHandler.Update`, loses the events of that read, and its MIDI reader can stay dead until the client restarts. The bridge recognises VRChat's MIDI errors in the log (warning + `udonmqtt_vrchat_midi_errors_total`). A line waits until MIDI works again (port unmuted, VRChat restarted with `--midi`); once VRChat logged a MIDI read error, lines that do not get through are dropped.
 
