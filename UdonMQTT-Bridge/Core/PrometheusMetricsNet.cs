@@ -71,7 +71,7 @@ namespace UdonMQTT
             new CounterConfiguration { LabelNames = new[] { "topic" } });
 
         // Per-subscription forwarding (message matched a world subscription and was
-        // queued for the keyboard channel). The topic label is the subscription FILTER,
+        // queued for the world). The topic label is the subscription FILTER,
         // not the concrete message topic, so it aligns with the subscription table.
         private static readonly Counter SubscriptionMessagesForwardedTotal = Metrics.CreateCounter(
             "udonmqtt_mqtt_subscription_messages_forwarded_total",
@@ -148,21 +148,17 @@ namespace UdonMQTT
             "udonmqtt_world_connected",
             "Whether the UdonMQTT helper is connected the VRChat world (1 = connected, 0 = disconnected).");
 
-        private static readonly Counter KeyboardStringsSentTotal = Metrics.CreateCounter(
-            "udonmqtt_keyboard_strings_sent_total",
-            "Total number of keyboard lines sent to VRChat by UdonMQTT (one line may carry multiple TB2 records).");
+        private static readonly Counter IngressLinesSentTotal = Metrics.CreateCounter(
+            "udonmqtt_ingress_lines_sent_total",
+            "Total number of lines the world acknowledged (one line may carry multiple TB2 records).");
 
-        private static readonly Counter KeyboardRecordsSentTotal = Metrics.CreateCounter(
-            "udonmqtt_keyboard_records_sent_total",
-            "Total number of TB2 records sent to VRChat inside keyboard lines.");
-
-        private static readonly Counter KeyboardCharsDroppedQuotaTotal = Metrics.CreateCounter(
-            "udonmqtt_keyboard_chars_dropped_quota_total",
-            "Total number of characters lost because PostMessage hit the Win32 posted-message quota.");
+        private static readonly Counter IngressRecordsSentTotal = Metrics.CreateCounter(
+            "udonmqtt_ingress_records_sent_total",
+            "Total number of TB2 records inside the lines the world acknowledged.");
 
         private static readonly Counter WorldBadlinesTotal = Metrics.CreateCounter(
             "udonmqtt_world_badlines_total",
-            "Total number of BADLINE reports from the world (corrupt/dropped keyboard lines), by stage.",
+            "Total number of BADLINE reports from the world (corrupt or dropped lines), by stage.",
             new CounterConfiguration { LabelNames = new[] { "stage" } });
 
         private static readonly Counter VrchatMidiErrorsTotal = Metrics.CreateCounter(
@@ -188,9 +184,9 @@ namespace UdonMQTT
             "udonmqtt_messages_dropped_oversized_total",
             "Total number of incoming MQTT messages dropped because they exceeded MaxMessageSizeBytes.");
 
-        private static readonly Gauge KeyboardQueueDepth = Metrics.CreateGauge(
-            "udonmqtt_keyboard_queue_depth",
-            "Number of TB2 records currently queued for the keyboard channel across all connections.");
+        private static readonly Gauge IngressQueueDepth = Metrics.CreateGauge(
+            "udonmqtt_ingress_queue_depth",
+            "Number of TB2 records currently queued for the world across all connections.");
 
         private static readonly Gauge WorldLastPingTimestampSeconds = Metrics.CreateGauge(
             "udonmqtt_world_last_ping_timestamp_seconds",
@@ -211,10 +207,10 @@ namespace UdonMQTT
         private static long staleKeyPlainTotal;
         private static long lastPingUnixSeconds;
 
-        // Registered by KeyboardManager: per-connection pending record counts.
+        // Registered by IngressManager: per-connection pending record counts.
         private static Func<System.Collections.Generic.Dictionary<int, int>> queueDepthProvider;
 
-        /// <summary>Registers the callback that reports pending keyboard-queue depths
+        /// <summary>Registers the callback that reports pending ingress-queue depths
         /// (per connection). Re-registering on bridge restart replaces the old provider.</summary>
         public static void SetQueueDepthProvider(Func<System.Collections.Generic.Dictionary<int, int>> provider)
         {
@@ -396,19 +392,14 @@ namespace UdonMQTT
             WorldConnected.Set(connected ? 1 : 0);
         }
 
-        public static void IncrementKeyboardStringsSent()
+        public static void IncrementIngressLinesSent()
         {
-            KeyboardStringsSentTotal.Inc();
+            IngressLinesSentTotal.Inc();
         }
 
-        public static void IncrementKeyboardRecordsSent(int count)
+        public static void IncrementIngressRecordsSent(int count)
         {
-            if (count > 0) KeyboardRecordsSentTotal.Inc(count);
-        }
-
-        public static void IncrementKeyboardCharsDroppedQuota()
-        {
-            KeyboardCharsDroppedQuotaTotal.Inc();
+            if (count > 0) IngressRecordsSentTotal.Inc(count);
         }
 
         public static void IncrementWorldBadline(string stage)
@@ -469,7 +460,7 @@ namespace UdonMQTT
                 {
                     int total = 0;
                     foreach (var kvp in provider()) total += kvp.Value;
-                    KeyboardQueueDepth.Set(total);
+                    IngressQueueDepth.Set(total);
                 }
             }
             catch
@@ -496,9 +487,9 @@ namespace UdonMQTT
             public long MqttMessagesReceived;
             public long MqttConnectionChanges;
             public int MqttSubscriptionCount;
-            public long KeyboardStringsSent;
-            public long KeyboardRecordsSent;
-            public long KeyboardCharsDroppedQuota;
+            public long IngressLinesSent;
+            public long IngressRecordsSent;
+            public long MidiFramesResent;
             public long WorldBadlines;
             public long LogLinesProcessed;
             public long Errors;
@@ -526,9 +517,9 @@ namespace UdonMQTT
                 MqttMessagesReceived = (long)MqttMessagesReceivedTotal.Value,
                 MqttConnectionChanges = (long)MqttConnectionChangesTotal.Value,
                 MqttSubscriptionCount = (int)MqttSubscriptions.Value,
-                KeyboardStringsSent = (long)KeyboardStringsSentTotal.Value,
-                KeyboardRecordsSent = (long)KeyboardRecordsSentTotal.Value,
-                KeyboardCharsDroppedQuota = (long)KeyboardCharsDroppedQuotaTotal.Value,
+                IngressLinesSent = (long)IngressLinesSentTotal.Value,
+                IngressRecordsSent = (long)IngressRecordsSentTotal.Value,
+                MidiFramesResent = (long)MidiFramesTotal.WithLabels("resent").Value,
                 WorldBadlines = Interlocked.Read(ref badlinesPlainTotal),
                 LogLinesProcessed = (long)LogLinesProcessedTotal.Value,
                 Errors = (long)ErrorsTotal.Value,

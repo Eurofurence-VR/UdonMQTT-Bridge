@@ -6,33 +6,29 @@ namespace UdonMQTT_Bridge.Tests
 {
     /// <summary>
     /// TB2 batch-fill drain rules (BuildDataBatchLine / BuildHelperLine).
-    /// KeyboardManager keeps its knobs in static fields, so every test class that constructs one
+    /// IngressManager keeps its knobs in static fields, so every test class that constructs one
     /// sits in the same xunit collection and runs sequentially.
     /// </summary>
-    [Collection("KeyboardManager statics")]
+    [Collection("IngressManager statics")]
     public class BatchSchedulerTests
     {
-        private static KeyboardManager NewManager(
+        private static IngressManager NewManager(
             int containerBytes = 600, int recordsPerLine = 16, int perConn = 2, int perConnIntervalMs = 0)
         {
             var config = new Config
             {
-                ChunkIntervalMS = 1,
-                ChunkSize = 128,
                 DebugMode = false,
-                MaxCharsPerSecond = 800,
                 MinLineIntervalMs = 100,
-                MaxBurstChars = 1600,
                 MaxMessageSizeBytes = 4096,
                 MaxBatchContainerBytes = containerBytes,
                 MaxRecordsPerLine = recordsPerLine,
                 MaxRecordsPerConnectionPerLine = perConn,
                 PerConnectionMinIntervalMs = perConnIntervalMs, // 0 in most tests so builds run back-to-back
             };
-            return new KeyboardManager(config);
+            return new IngressManager(config);
         }
 
-        private static void EnqueueData(KeyboardManager km, int id, string payload)
+        private static void EnqueueData(IngressManager km, int id, string payload)
         {
             _ = km.SendMQTTData(id, Encoding.UTF8.GetBytes(payload));
         }

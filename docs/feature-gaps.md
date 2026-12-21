@@ -12,20 +12,20 @@ world + bridge + editor-driver changes.
 
 #### A1. BADLINE is telemetry-only — no retransmission (2026-08-07)
 
-The world reports corrupt keyboard lines (`[UdonMQTT] BADLINE <stage>`, stages
+The world reports corrupt lines (`[UdonMQTT] BADLINE <stage>`, stages
 d/l/p/r) and the bridge only logs + increments `udonmqtt_world_badline_total`
 (`LogParser.Badline`). The records on that line are lost forever — the ingress channel
 is QoS-0 end to end.
 
 Proposed design (needs a coordinated world + editor-driver change; TB2 framing lives in
-three places that must stay in sync — `KeyboardManager.FrameData`, the world parser, the
+three places that must stay in sync - `IngressManager.FrameData`, the world parser, the
 editor driver):
 
 - Add a **line sequence number** to the TB2 container (e.g. a new head record
   `n<seq>;`, or a container-level prefix before the first record). Monotonic per bridge
   session, reset announced via the key line.
-- Bridge keeps a **ring buffer of recently typed lines** (records, not the base64 —
-  re-batching is fine) keyed by seq.
+- Bridge keeps a **ring buffer of recently sent lines** (records - re-batching is
+  fine) keyed by seq.
 - World tracks the expected next seq. On a corrupt line it can't read the bad line's
   seq, but it knows the last good one: report `BADLINE <stage> <lastGoodSeq>`.
 - Bridge re-enqueues every buffered record with seq > lastGoodSeq (dupes possible —
@@ -47,7 +47,7 @@ piggybacked on PING: `PING <seq>`). The bridge then:
 - trims the A1 ring buffer at the ack point;
 - gains a real **channel-health signal** (outstanding window size → metric/UI).
 
-With A1 + A2 the keyboard channel becomes an actual reliable link instead of
+With A1 + A2 the ingress becomes an actual reliable link instead of
 fire-and-forget. Dedup on the world side (skip seq <= last dispatched) upgrades
 at-least-once to exactly-once.
 
@@ -80,16 +80,15 @@ collisions to distinct virtual connections. Real fix remains unique IDs in the w
 #### B2. No test/diagnostic tools in the GUI (2026-08-07)
 
 Test Connection shipped 2026-08-07; still missing: publish an arbitrary MQTT message
-(topic + payload + retain) under the base topic, inject a test record onto the keyboard
-channel (verifies window/typing end to end), and a "clear retained message on topic X"
+(topic + payload + retain) under the base topic, inject a test record into the ingress
+(verifies the MIDI path end to end), and a "clear retained message on topic X"
 helper (the 2026-08-05 stale-retained-phonebook bug was fixed with a manual
 `mosquitto_pub -r -n`).
 
 #### B8. Status cards don't show the pipeline, only its parts (2026-08-07)
 
 The six cards are independent booleans, but the system is a chain: Broker → Bridge →
-Keyboard → VRChat window → World → Log → back. Render the status row as a flow diagram
-(the repo already has exactly this picture in `keyboard-ingress-flow.html`) with the
+MIDI port → VRChat → World → Log → back. Render the status row as a flow diagram with the
 broken link highlighted — one glance answers "where is it stuck" instead of six.
 
 #### B9. No status history — outages are invisible after they end (2026-08-07)
@@ -111,9 +110,8 @@ event store — build that once.)
 #### B12. Throttles are invisible — no rate gauges (2026-08-07)
 
 Counters are lifetime totals; the rate limits that govern the channel
-(MaxCharsPerSecond token bucket, line interval, per-connection pacing) have no
-visualization. Add small sparklines (msg/s, chars/s over the last few minutes) under
-the counter cards and a token-bucket fill bar. Queue depth (shipped 2026-08-07) covers
+(line interval, per-connection pacing) have no visualization. Add small sparklines
+(msg/s, lines/s over the last few minutes) under the counter cards. Queue depth (shipped 2026-08-07) covers
 the "is it backed up" half; this covers "how close to the limit am I running".
 
 #### B13b. Settings: per-field default indicator + revert (2026-08-07)
@@ -193,8 +191,8 @@ Shipped 2026-08-07 on branch `bridge-hardening` (unreleased):
   limited WARN instead of silent drops.
 - **A12 Drop notices** — oversized inbound messages publish a JSON notice to
   `<base>/bridge/dropped`.
-- **B1 Channel-health counters** — World Badlines, Quota Drops, Queued Records
-  (new `udonmqtt_keyboard_queue_depth` gauge + per-connection depths in the
+- **B1 Channel-health counters** - World Badlines, MIDI Resends, Queued Records
+  (new `udonmqtt_ingress_queue_depth` gauge + per-connection depths in the
   subscription list), Last World PING age (new
   `udonmqtt_world_last_ping_timestamp_seconds`); red highlighting on badlines/quota.
 - **B3 Settings validation** — protocol-limit clamps + port/timeout sanity on save,

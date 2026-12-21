@@ -7,8 +7,7 @@ param(
     [string]$Configuration  = $env:CONFIGURATION,
     [string]$Rid            = $env:RID,
     [string]$SelfContained  = $env:SELFCONTAINED,
-    [string]$PublishDir     = $env:PUBLISH_DIR,
-    [string]$KeyboardIngress = $env:KEYBOARD_INGRESS   # "true" compiles in keyboard ingress; default: MIDI only
+    [string]$PublishDir     = $env:PUBLISH_DIR
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,7 +16,6 @@ $selfBool = $SelfContained -eq "true"
 $compress = if ($selfBool) { "true" } else { "false" }
 
 $outDir = Join-Path $PublishDir (Join-Path $Rid $Configuration)
-$keyboard = if ($KeyboardIngress -eq "true") { "true" } else { "false" }
 
 dotnet publish $ProjectPath `
     -c $Configuration `
@@ -31,8 +29,7 @@ dotnet publish $ProjectPath `
     /p:PublishReadyToRun=true `
     /p:InvariantGlobalization=true `
     /p:SignManifests=false `
-    /p:GenerateClickOnceManifests=false `
-    /p:KeyboardIngress=$keyboard
+    /p:GenerateClickOnceManifests=false
 
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

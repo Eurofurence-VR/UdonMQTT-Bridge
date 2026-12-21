@@ -70,16 +70,6 @@
 
                 <!-- Bridge control -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Ingress" FontSize="12" Foreground="{StaticResource MutedBrush}"
-                               VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
-                              Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                              Width="104" Padding="8,4,26,4" FontSize="12" MinHeight="0"
-                              VerticalAlignment="Center" Margin="0,0,16,0"
-                              ToolTip="keyboard: typed into the VRChat window. midi: frames over the virtual MIDI port (VRChat started with --midi=&lt;port&gt;). Switches live, the world session stays."/>
-                    <TextBlock Text="MIDI" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0"
-                               ToolTip="Frames over the virtual MIDI port (VRChat started with --midi=&lt;port&gt;). This build has no keyboard ingress."
-                               Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource InverseBoolToVisibility}}"/>
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
                              Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
                     <TextBlock Text="{Binding BridgeStatus}" FontSize="12"
@@ -306,8 +296,8 @@
                             </Border>
                             <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding KeyboardStringsSent}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="KB Strings Sent"        Style="{StaticResource CounterLabel}"/>
+                                    <TextBlock Text="{Binding LinesSent}"    Style="{StaticResource CounterValue}"/>
+                                    <TextBlock Text="Lines Sent"             Style="{StaticResource CounterLabel}"/>
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CounterCard}" Margin="0,0,0,6">
@@ -331,7 +321,7 @@
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6"
-                                    ToolTip="Corrupt keyboard lines reported by the world (BADLINE). Stages: decode / length gate / parse / record cap.">
+                                    ToolTip="Corrupt lines reported by the world (BADLINE). Stages: length gate / parse / record cap.">
                                 <StackPanel>
                                     <TextBlock Text="{Binding WorldBadlines}"
                                                FontSize="17" FontWeight="Bold"
@@ -340,16 +330,16 @@
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CounterCard}" Margin="0,0,0,6"
-                                    ToolTip="Characters lost because the Win32 posted-message quota was exhausted.">
+                                    ToolTip="MIDI frames sent again because the world reported them lost.">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding CharsDroppedQuota}"
+                                    <TextBlock Text="{Binding MidiResends}"
                                                FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding CharsDroppedQuota, Converter={StaticResource ErrorCountBrush}}"/>
-                                    <TextBlock Text="Quota Drops"            Style="{StaticResource CounterLabel}"/>
+                                               Foreground="{Binding MidiResends, Converter={StaticResource ErrorCountBrush}}"/>
+                                    <TextBlock Text="MIDI Resends"           Style="{StaticResource CounterLabel}"/>
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0"
-                                    ToolTip="TB2 records currently waiting to be typed into VRChat.">
+                                    ToolTip="TB2 records currently waiting to be sent to VRChat.">
                                 <StackPanel>
                                     <TextBlock Text="{Binding QueueDepth}"   Style="{StaticResource CounterValue}"/>
                                     <TextBlock Text="Queued Records"         Style="{StaticResource CounterLabel}"/>
@@ -576,44 +566,33 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="8"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
-                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Label Grid.Row="0" Grid.Column="0" Content="Ingress Mode" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
-                                    <ComboBox Grid.Row="0" Grid.Column="1" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                                              ItemsSource="{Binding IngressModes}" SelectedItem="{Binding IngressMode}"
-                                              ToolTip="Transport at startup. keyboard: lines typed into the VRChat window. midi: frames over a virtual MIDI port (world with UdonMQTT 2.6+, VRChat started with --midi=&lt;port&gt;). The selector in the header switches the running bridge live. Default: midi (a config from before 1.4 stays on keyboard)"/>
-
-                                    <Label Grid.Row="0" Grid.Column="3" Content="MIDI Port" VerticalAlignment="Center"/>
-                                    <ComboBox Grid.Row="0" Grid.Column="4" IsEditable="True"
+                                    <Label Grid.Row="0" Grid.Column="0" Content="MIDI Port" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" IsEditable="True"
                                               ItemsSource="{Binding MidiPorts}"
                                               Text="{Binding MidiDeviceName, UpdateSourceTrigger=LostFocus}"
                                               ToolTip="MIDI output the bridge sends to (e.g. a loopMIDI port). VRChat must listen to the same port: --midi=&lt;name&gt;. Default: UdonMQTT"/>
 
-                                    <Label Grid.Row="2" Grid.Column="0" Content="MIDI Events per Frame" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="1"
+                                    <Label Grid.Row="0" Grid.Column="3" Content="MIDI Events per Frame" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
                                              Text="{Binding MidiEventsPerFrame, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Note/CC events per frame (147 payload bytes at 64). VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that. Default: 64, max 64"/>
 
-                                    <Label Grid.Row="2" Grid.Column="3" Content="MIDI Query After (ms)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="4"
+                                    <Label Grid.Row="2" Grid.Column="0" Content="MIDI Query After (ms)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding MidiQueryAfterMs, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="A frame without an answer this long gets a query; the world answers with its last accepted frame, and a frame it reports missing is resent at once. Default: 1000, min 250"/>
 
-                                    <Label Grid.Row="4" Grid.Column="0" Content="MIDI ACK Timeout (sec)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                    <Label Grid.Row="2" Grid.Column="3" Content="MIDI ACK Timeout (sec)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="4"
                                              Text="{Binding MidiAckTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="A line is dropped when the world gives no sign of life (MACK, MNAK or MRDY) for this long. Default: 30, min 5"/>
 
-                                    <CheckBox Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" VerticalAlignment="Center"
-                                              Content="Fall back to keyboard when MIDI fails" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                                              IsChecked="{Binding MidiFallbackToKeyboard}"
-                                              ToolTip="When frames stop reaching VRChat while the world answers (VRChat's MIDI reader died, port muted), type until the next VRChat client starts, then use MIDI again. Off: lines wait for MIDI, or are dropped once VRChat logged a MIDI read error. Default: off"/>
 
-                                    <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
                                                Foreground="{StaticResource MutedBrush}"
-                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.6 or newer. Line pacing applies to every line; the character limits apply to typed lines (builds with keyboard ingress only)."/>
+                                               Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.6 or newer."/>
                                 </Grid>
                             </GroupBox>
 
@@ -629,49 +608,21 @@
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
-                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
-                                    <Label Grid.Row="0" Grid.Column="0" Content="Max Chars / sec" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Min Line Interval (ms)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="1"
-                                             Text="{Binding MaxCharsPerSecond, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                                             ToolTip="Token-bucket refill rate (characters per second). Default: 800"
-                                             />
-
-                                    <Label Grid.Row="0" Grid.Column="3" Content="Max Burst Chars" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
-                                    <TextBox Grid.Row="0" Grid.Column="4"
-                                             Text="{Binding MaxBurstChars, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                                             ToolTip="Maximum accumulated burst size in the token bucket. Default: 1600"
-                                             />
-
-                                    <Label Grid.Row="2" Grid.Column="0" Content="Min Line Interval (ms)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding MinLineIntervalMs, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Minimum time between keyboard lines (line-delimiter pacing). Default: 100"
+                                             ToolTip="Minimum time between two lines sent to the world. Default: 100"
                                              />
 
-                                    <Label Grid.Row="2" Grid.Column="3" Content="Chunk Size (chars)" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
-                                    <TextBox Grid.Row="2" Grid.Column="4"
-                                             Text="{Binding ChunkSize, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                                             ToolTip="Characters sent to the VRChat window per chunk. Default: 16 (VRChat on Unity 6 drops anything past ~16 chars of one burst)"
-                                             />
 
-                                    <Label Grid.Row="4" Grid.Column="0" Content="Max Message Size (bytes)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Max Message Size (bytes)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="0" Grid.Column="4"
                                              Text="{Binding MaxMessageSizeBytes, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="MQTT messages larger than this are dropped (a notice is published to the bridge/dropped topic). Default: 4096, hard max 4096"
                                              />
 
-                                    <TextBlock Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="5"
-                                               Text="{Binding ThroughputWarning}"
-                                               Foreground="{StaticResource WarningBrush}"
-                                               FontSize="11" TextWrapping="Wrap"
-                                               Visibility="{Binding HasThroughputWarning, Converter={StaticResource BoolToVisibility}}"/>
                                 </Grid>
                             </GroupBox>
 
@@ -699,32 +650,26 @@
                                              ToolTip="How often the VRChat log file is polled"
                                              />
 
-                                    <Label Grid.Row="0" Grid.Column="3" Content="Chunk Interval (ms)" VerticalAlignment="Center" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"/>
+                                    <Label Grid.Row="0" Grid.Column="3" Content="Key Update Interval (min)" VerticalAlignment="Center"/>
                                     <TextBox Grid.Row="0" Grid.Column="4"
-                                             Text="{Binding ChunkIntervalMS, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding KeyboardIngressBuilt, Converter={StaticResource BoolToVisibility}}"
-                                             ToolTip="Pause between sent keyboard chunks"
-                                             />
-
-                                    <Label Grid.Row="2" Grid.Column="0" Content="Key Update Interval (min)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding KeyUpdateIntervalMinutes, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="How often the connection key rotates"
                                              />
 
-                                    <Label Grid.Row="2" Grid.Column="3" Content="Key Grace Period (min)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="2" Grid.Column="4"
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Key Grace Period (min)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1"
                                              Text="{Binding KeyGracePeriodMinutes, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Overlap where old and new keys are both accepted"
                                              />
 
-                                    <Label Grid.Row="4" Grid.Column="0" Content="World Ping Timeout (sec)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="4" Grid.Column="1"
+                                    <Label Grid.Row="2" Grid.Column="3" Content="World Ping Timeout (sec)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="2" Grid.Column="4"
                                              Text="{Binding PingTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="World is marked disconnected when no PING arrives for this long (world pings ~every 10 s). Default: 35, minimum 15"
                                              />
 
-                                    <Label Grid.Row="4" Grid.Column="3" Content="Min VRC Process Age (sec)" VerticalAlignment="Center"/>
-                                    <TextBox Grid.Row="4" Grid.Column="4"
+                                    <Label Grid.Row="4" Grid.Column="0" Content="Min VRC Process Age (sec)" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1"
                                              Text="{Binding MinVrcProcessSeconds, UpdateSourceTrigger=PropertyChanged}"
                                              ToolTip="Minimum seconds VRChat must have been running before its log file is picked up. Default: 20"
                                              />

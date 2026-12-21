@@ -111,7 +111,7 @@ namespace UdonMQTT_Bridge.Services
 
         /// <summary>
         /// PascalCase → kebab-case for help text. Runs of capitals are kept together so acronyms
-        /// stay intact (BrokerAddress → broker-address, UseTLS → use-tls, ChunkIntervalMS → chunk-interval-ms,
+        /// stay intact (BrokerAddress → broker-address, UseTLS → use-tls, LogparserIntervalMS → logparser-interval-ms,
         /// SipUseTls → sip-use-tls).
         /// </summary>
         public static string ToKebab(string name)

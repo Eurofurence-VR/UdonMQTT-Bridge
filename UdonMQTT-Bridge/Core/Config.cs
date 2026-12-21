@@ -16,15 +16,11 @@ namespace UdonMQTT
         public bool AllowUntrustedCert { get; set; }
         public bool IgnoreCertErrors { get; set; }
         public int LogparserIntervalMS { get; set; }
-        public int ChunkIntervalMS { get; set; }
-        public int ChunkSize { get; set; }
         public int KeyUpdateIntervalMinutes { get; set; }
         public int KeyGracePeriodMinutes { get; set; }
         public string PrometheusMetricsHost { get; set; }
         public int PrometheusMetricsPort { get; set; }
-        public int MaxCharsPerSecond { get; set; }
         public int MinLineIntervalMs { get; set; }
-        public int MaxBurstChars { get; set; }
         public int MaxMessageSizeBytes { get; set; }
         public int MaxBatchContainerBytes { get; set; }
         public int MaxRecordsPerLine { get; set; }
@@ -41,25 +37,14 @@ namespace UdonMQTT
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
 
-        // "keyboard" types each line into the VRChat window; "midi" sends it as frames over a virtual MIDI port
-        // (the world needs an UdonMQTTMidiIngress, VRChat runs with --midi=<MidiDeviceName>)
-        public string IngressMode { get; set; }
+        // MIDI output the lines go to as frames (the world needs an UdonMQTTMidiIngress, VRChat runs with
+        // --midi=<MidiDeviceName>)
         public string MidiDeviceName { get; set; }
         public int MidiEventsPerFrame { get; set; }
         // A frame without an answer this long gets a query; the world answers with its last accepted frame
         public int MidiQueryAfterMs { get; set; }
         public int MidiAckTimeoutSeconds { get; set; }
-        // Opt-in: when frames stop reaching VRChat (its MIDI reader died, port muted), type on until the next
-        // VRChat client. Off: lines wait for MIDI (or are dropped once VRChat logged a MIDI read error).
-        public bool MidiFallbackToKeyboard { get; set; }
 
-        // A build without keyboard ingress sends over MIDI whatever the file says; the stored value is kept
-        [System.Text.Json.Serialization.JsonIgnore]
-        public bool UsesMidiIngress =>
-            !BuildFeatures.KeyboardIngress || string.Equals(IngressMode, "midi", StringComparison.OrdinalIgnoreCase);
-
-        [System.Text.Json.Serialization.JsonIgnore]
-        public bool FallsBackToKeyboard => BuildFeatures.KeyboardIngress && MidiFallbackToKeyboard;
 
         /// <summary>
         /// Central place for all default values.
@@ -79,17 +64,13 @@ namespace UdonMQTT
                 AllowUntrustedCert = false,
                 IgnoreCertErrors = false,
                 LogparserIntervalMS = 50,
-                ChunkIntervalMS = 16,
-                ChunkSize = 16,                         // VRChat on Unity 6 drops anything past ~16 chars of one WM_CHAR burst
                 KeyUpdateIntervalMinutes = 1,
                 KeyGracePeriodMinutes = 1,
                 PrometheusMetricsHost = "127.0.0.1",
                 PrometheusMetricsPort = 9100,
-                MaxCharsPerSecond = 800,
-                MinLineIntervalMs = 100,                // '|' line-delimiter pacing — batching window and world-side line-decode rate bound
-                MaxBurstChars = 1600,
+                MinLineIntervalMs = 100,                // line pacing: batching window and world-side line rate bound
                 MaxMessageSizeBytes = 4096,
-                MaxBatchContainerBytes = 1200,          // 1600 base64 chars = one full burst per line
+                MaxBatchContainerBytes = 1200,
                 MaxRecordsPerLine = 16,
                 MaxRecordsPerConnectionPerLine = 2,
                 PerConnectionMinIntervalMs = 700,       // 2 records / 700 ms ≈ 2.86/s per connection, under NetworkCalling relay caps (TTT: 3/s)
@@ -98,12 +79,10 @@ namespace UdonMQTT
                 PingTimeoutSeconds = 35,                // 3 missed 10 s pings + margin
                 DebugMode = false,
                 AutoStartOnLaunch = false,
-                IngressMode = "midi",                   // a config file without the field predates MIDI and stays on keyboard
                 MidiDeviceName = "UdonMQTT",
                 MidiEventsPerFrame = 64,                // VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that
                 MidiQueryAfterMs = 1000,
-                MidiAckTimeoutSeconds = 30,
-                MidiFallbackToKeyboard = false
+                MidiAckTimeoutSeconds = 30
             };
         }
 
@@ -187,18 +166,6 @@ namespace UdonMQTT
                 changed = true;
             }
 
-            if (config.ChunkIntervalMS <= 0)
-            {
-                config.ChunkIntervalMS = defaultConfig.ChunkIntervalMS;
-                changed = true;
-            }
-
-            if (config.ChunkSize <= 0)
-            {
-                config.ChunkSize = defaultConfig.ChunkSize;
-                changed = true;
-            }
-
             if (config.KeyUpdateIntervalMinutes <= 0)
             {
                 config.KeyUpdateIntervalMinutes = defaultConfig.KeyUpdateIntervalMinutes;
@@ -220,12 +187,6 @@ namespace UdonMQTT
             if (config.PrometheusMetricsPort == 0)
             {
                 config.PrometheusMetricsPort = defaultConfig.PrometheusMetricsPort;
-                changed = true;
-            }
-
-            if (config.MaxCharsPerSecond <= 0)
-            {
-                config.MaxCharsPerSecond = defaultConfig.MaxCharsPerSecond;
                 changed = true;
             }
 
@@ -251,12 +212,6 @@ namespace UdonMQTT
             if (config.MinLineIntervalMs <= 0)
             {
                 config.MinLineIntervalMs = defaultConfig.MinLineIntervalMs;
-                changed = true;
-            }
-
-            if (config.MaxBurstChars <= 0)
-            {
-                config.MaxBurstChars = defaultConfig.MaxBurstChars;
                 changed = true;
             }
 
@@ -313,13 +268,6 @@ namespace UdonMQTT
                 changed = true;
             }
 
-            if (string.IsNullOrWhiteSpace(config.IngressMode))
-            {
-                // a file from before 1.4 had keyboard as its only transport: an update must not switch it to MIDI
-                config.IngressMode = rawDoc != null ? "keyboard" : defaultConfig.IngressMode;
-                changed = true;
-            }
-
             if (string.IsNullOrWhiteSpace(config.MidiDeviceName))
             {
                 config.MidiDeviceName = defaultConfig.MidiDeviceName;
@@ -341,12 +289,6 @@ namespace UdonMQTT
             if (config.MidiAckTimeoutSeconds <= 0)
             {
                 config.MidiAckTimeoutSeconds = defaultConfig.MidiAckTimeoutSeconds;
-                changed = true;
-            }
-
-            if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.MidiFallbackToKeyboard), out _))
-            {
-                config.MidiFallbackToKeyboard = defaultConfig.MidiFallbackToKeyboard;
                 changed = true;
             }
 
@@ -384,8 +326,7 @@ namespace UdonMQTT
         /// overrides, UI edits) — a value past these limits does not degrade throughput,
         /// it makes the world silently drop lines. Returns true if anything was clamped.
         ///
-        /// Derivations (world constants: MAX_B64_LINE 10920, MAX_RECORDS_PER_LINE 64,
-        /// MAX_PAYLOAD_UNITS 4096):
+        /// Derivations (world constants: MAX_RECORDS_PER_LINE 64, MAX_PAYLOAD_UNITS 4096):
         ///  - MaxMessageSizeBytes ≤ 4096: the world rejects plen > 4096, and a bigger
         ///    solo record would also blow the line gate.
         ///  - MaxBatchContainerBytes ≤ 4106: keeps every saturated line under the
@@ -393,8 +334,6 @@ namespace UdonMQTT
         ///    which ships via the unconditional-first oversized-solo path, so the batch
         ///    budget itself never needs to exceed this).
         ///  - Records per line ≤ 64 = world armor.
-        ///  - MaxCharsPerSecond ≥ 1 and MaxBurstChars ≥ ChunkSize: WaitForChars can
-        ///    never be satisfied otherwise and the keyboard thread spins forever.
         /// </summary>
         public static bool ApplyLimits(Config config)
         {
@@ -433,18 +372,6 @@ namespace UdonMQTT
             if (config.MaxRecordsPerConnectionPerLine > config.MaxRecordsPerLine)
             {
                 config.MaxRecordsPerConnectionPerLine = config.MaxRecordsPerLine;
-                changed = true;
-            }
-
-            if (config.MaxCharsPerSecond < 1)
-            {
-                config.MaxCharsPerSecond = 1;
-                changed = true;
-            }
-
-            if (config.MaxBurstChars < config.ChunkSize)
-            {
-                config.MaxBurstChars = config.ChunkSize;
                 changed = true;
             }
 

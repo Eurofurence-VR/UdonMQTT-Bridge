@@ -16,48 +16,44 @@ namespace UdonMQTT_Bridge.Tests
         public void Ex1_MultiRecordContainer_IsByteExact()
         {
             string container =
-                KeyboardManager.FrameData(88, "hello world") +
-                KeyboardManager.FrameData(3, "up") +
-                KeyboardManager.FrameAck('s', 7);
+                IngressManager.FrameData(88, "hello world") +
+                IngressManager.FrameData(3, "up") +
+                IngressManager.FrameAck('s', 7);
 
             Assert.Equal("m88,11:hello world;m3,2:up;s7;", container);
-
-            // The published EX1 base64 from the TB2 design — byte-exact wire form.
-            Assert.Equal("bTg4LDExOmhlbGxvIHdvcmxkO20zLDI6dXA7czc7",
-                Convert.ToBase64String(Encoding.UTF8.GetBytes(container)));
         }
 
         [Fact]
         public void Ex2_PayloadContainingFakeHeader_IsLengthPrefixedVerbatim()
         {
-            Assert.Equal("m42,10:a;m5,3:x,y;", KeyboardManager.FrameData(42, "a;m5,3:x,y"));
+            Assert.Equal("m42,10:a;m5,3:x,y;", IngressManager.FrameData(42, "a;m5,3:x,y"));
         }
 
         [Fact]
         public void EmptyPayload_IsLegal()
         {
-            Assert.Equal("m12,0:;", KeyboardManager.FrameData(12, ""));
+            Assert.Equal("m12,0:;", IngressManager.FrameData(12, ""));
         }
 
         [Fact]
         public void Ex4_SurrogatePair_LenCountsUtf16CodeUnits()
         {
             // "Tür offen 🚪" = 10 BMP chars + 1 astral char (2 UTF-16 units) = 12 units
-            Assert.Equal("m7,12:Tür offen \U0001F6AA;", KeyboardManager.FrameData(7, "Tür offen \U0001F6AA"));
+            Assert.Equal("m7,12:Tür offen \U0001F6AA;", IngressManager.FrameData(7, "Tür offen \U0001F6AA"));
         }
 
         [Fact]
         public void KeyRecord_MatchesGrammar()
         {
-            Assert.Equal("k9:123456789;", KeyboardManager.FrameKey("123456789"));
+            Assert.Equal("k9:123456789;", IngressManager.FrameKey("123456789"));
         }
 
         [Fact]
         public void AckRecords_MatchGrammar()
         {
-            Assert.Equal("s210;", KeyboardManager.FrameAck('s', 210));
-            Assert.Equal("r211;", KeyboardManager.FrameAck('r', 211));
-            Assert.Equal("u212;", KeyboardManager.FrameAck('u', 212));
+            Assert.Equal("s210;", IngressManager.FrameAck('s', 210));
+            Assert.Equal("r211;", IngressManager.FrameAck('r', 211));
+            Assert.Equal("u212;", IngressManager.FrameAck('u', 212));
         }
     }
 }
