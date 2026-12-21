@@ -10,7 +10,7 @@ Because VRChat's Udon runtime is heavily sandboxed (no sockets, no HTTP), UdonMQ
 
 - **Ingress** (External → VRChat), one of two transports, switchable while running:
   - **MIDI** (the default): frames of Note On / Note Off / Control Change events over a virtual MIDI port that VRChat listens to (`--midi=<port>`) - about 4-28x the default keyboard budget (depends on the frame rate). See [MIDI Ingress](#midi-ingress).
-  - **Keyboard** (for worlds before UdonMQTT 2.5): characters sent to the VRChat window as standard Win32 messages via `PostMessage(WM_CHAR)` - see [docs/keyboard-ingress.md](docs/keyboard-ingress.md) for the full character-delivery semantics (Unity `Input.inputString` frame lifetime, buffering, limits, focus behavior), or [docs/keyboard-ingress-flow.html](docs/keyboard-ingress-flow.html) for a visual end-to-end flow diagram of the whole pipeline
+  - **Keyboard** (needs no MIDI port, slower): characters sent to the VRChat window as standard Win32 messages via `PostMessage(WM_CHAR)` - see [docs/keyboard-ingress.md](docs/keyboard-ingress.md) for the full character-delivery semantics (Unity `Input.inputString` frame lifetime, buffering, limits, focus behavior), or [docs/keyboard-ingress-flow.html](docs/keyboard-ingress-flow.html) for a visual end-to-end flow diagram of the whole pipeline
 - **Egress** (VRChat → External): VRChat log file tailing (`Debug.Log` as a write-only serial port). Topics and payloads arrive as escaped text (UdonMQTT 2.6): one log byte per byte of plain text, and nothing in a line that a reader could take for a line break
 
 UdonMQTT-Bridge adds:
@@ -29,14 +29,27 @@ UdonMQTT-Bridge adds:
 - [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) (Desktop)
 - VRChat running locally (for log parsing and keyboard events)
 - An accessible MQTT broker
-- For MIDI ingress (the default): a virtual MIDI port (e.g. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with feedback detection off, see [MIDI Ingress](#midi-ingress)), VRChat started with `--midi=<port>`, and a world with UdonMQTT 2.5 or newer. Worlds before UdonMQTT 2.5 need `IngressMode` `keyboard`
+- A world with UdonMQTT 2.6 or newer (see [Compatibility](#compatibility))
+- For MIDI ingress (the default): a virtual MIDI port (e.g. [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) with feedback detection off, see [MIDI Ingress](#midi-ingress)) and VRChat started with `--midi=<port>`
+
+### Compatibility
+
+The bridge and the world package change their log format together, so a world needs a matching bridge:
+
+| UdonMQTT-Bridge | UdonMQTT (world) |
+|---|---|
+| 1.6 | 2.6 or newer. Escaped-text log arguments, MIDI loss recovery by query. |
+| 1.4 - 1.5 | 2.5 for MIDI ingress; 2.0 - 2.4 with `IngressMode` `keyboard`. Recovery after a quick bridge restart needs 1.5 with 2.5.1. |
+| 1.0 - 1.3 | 2.0 - 2.4, keyboard ingress. |
+
+1.6 does not read the base64 log arguments of worlds before UdonMQTT 2.6, and older bridges do not read the escaped text of 2.6.
 
 ---
 
 ## Getting Started
 
 1. Download the latest release and run `UdonMQTT-Bridge.exe`.
-2. Create the loopMIDI port `UdonMQTT` with feedback detection off and start VRChat with `--midi=UdonMQTT` ([MIDI Ingress](#midi-ingress)). For a world before UdonMQTT 2.5, pick `keyboard` in the header's **Ingress** selector instead.
+2. Create the loopMIDI port `UdonMQTT` with feedback detection off and start VRChat with `--midi=UdonMQTT` ([MIDI Ingress](#midi-ingress)). Without a MIDI port, pick `keyboard` in the header's **Ingress** selector instead.
 3. Open the **Settings** tab and configure your MQTT broker address, port, credentials, and topics.
 4. Click **Save**, then switch to the **Status** tab and click **Start**.
 5. The status cards update every 2 seconds. Console output appears in the log panel below.
@@ -49,7 +62,7 @@ Configuration is stored at `%LOCALAPPDATA%\UdonMQTT\mqtt_config.json` and is cre
 
 ### Status Tab
 
-The status tab shows the live state of UdonMQTT after t is started.
+The status tab shows the live state of UdonMQTT after it is started.
 
 **Connection status cards:**
 
@@ -75,7 +88,7 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 | Group | Settings |
 |---|---|
 | **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, join-world topic, auto-start on launch, **Test Connection** button |
-| **Ingress** | Ingress mode at startup (keyboard / midi), MIDI port (lists the system's MIDI outputs), events per frame, resend delay (ms), acknowledgement timeout (sec), fall back to keyboard |
+| **Ingress** | Ingress mode at startup (keyboard / midi), MIDI port (lists the system's MIDI outputs), MIDI events per frame, MIDI query after (ms), MIDI ACK timeout (sec), fall back to keyboard (opt-in) |
 | **Rate Limiting** | Max chars/sec, burst size, min line interval (ms), chunk size (chars), max message size — with a live warning when the values would break the world's 15 s pong timeout |
 | **Timing** | Log parser interval (ms), chunk send interval (ms), key rotation interval (min), key grace period (min), world ping timeout (sec), min VRC process age (sec) |
 | **Messages & Monitoring** | Prometheus host, Prometheus port |
@@ -191,7 +204,7 @@ Defaults written on first run:
 ## Building from Source
 
 ```bash
-git clone https://github.com/eurofurence/UdonMQTT-Bridge
+git clone https://github.com/Eurofurence-VR/UdonMQTT-Bridge
 cd UdonMQTT-Bridge
 dotnet build
 ```
@@ -237,6 +250,8 @@ UdonMQTT-Bridge adheres to all of these rules. It follows the same approach used
 
 **Keyboard input (ingress).** UdonMQTT uses `PostMessage(WM_CHAR)`, a standard Windows API, to send characters to VRChat's window - functionally identical to a user typing on a touch screen keyboard. `WM_CHAR` is the exact message a hardware keystroke produces after `TranslateMessage`, the same translated-character path used by touch keyboards, IMEs, and accessibility tools, and every instruction that processes it is VRChat's own unmodified code. The only handle involved is an `HWND` (a public window identifier, verified by PID against `VRChat.exe`) - never a process handle: the kernel copies the message into a queue *it* owns, and VRChat's own message loop dequeues it voluntarily. The bridge never posts `WM_KEYDOWN`/`WM_KEYUP` and never calls `SendInput`, so no key state is ever synthesized - `Input.GetKey` never fires and avatar movement, jumping, or other keybinds cannot trigger. On the receiving side, `Input.inputString` is explicitly listed as an available API in [VRChat's official Udon Input Events documentation](https://creators.vrchat.com/worlds/udon/input-events/). The delivery mechanics - including a point-by-point comparison with what code injection would actually entail - are documented in [docs/keyboard-ingress.md](docs/keyboard-ingress.md#sending-not-injection).
 
+**MIDI input (ingress).** With MIDI ingress the bridge writes MIDI messages to a virtual MIDI port such as loopMIDI - the same thing a MIDI keyboard or controller does. VRChat opens that port itself through its documented [`--midi=<device>` launch option](https://docs.vrchat.com/docs/launch-options) and hands the events to the world as the documented [Udon MIDI events](https://creators.vrchat.com/worlds/udon/midi/realtime-midi/) (`MidiNoteOn`, `MidiNoteOff`, `MidiControlChange` through a VRC Midi Listener). The bridge touches neither VRChat's process nor its window for this; the world's acknowledgements come back through the log like every other egress line.
+
 **No network interception.** UdonMQTT does not inspect, intercept, modify, or decrypt any VRChat network traffic. Its MQTT communication is entirely separate - connecting to a user-configured broker with no relationship to VRChat's infrastructure.
 
 | Concern | UdonMQTT's Approach |
@@ -246,7 +261,8 @@ UdonMQTT-Bridge adheres to all of these rules. It follows the same approach used
 | Reverse engineering | No - no decompilation or inspection of VRChat code |
 | Anti-cheat circumvention | No - does not interact with EAC or any anti-tamper system |
 | Log file reading | Read-only, same approach as ToNSaveManager / VRCX / other community tools |
-| Input method | `Input.inputString` - [officially documented Udon API](https://creators.vrchat.com/worlds/udon/input-events/) |
+| Input method (keyboard) | `Input.inputString` - [officially documented Udon API](https://creators.vrchat.com/worlds/udon/input-events/) |
+| Input method (MIDI) | VRChat's [`--midi` launch option](https://docs.vrchat.com/docs/launch-options) and [Udon MIDI events](https://creators.vrchat.com/worlds/udon/midi/realtime-midi/) - officially documented |
 | Output method | `Debug.Log()` - [officially documented for Udon debugging](https://creators.vrchat.com/worlds/udon/debugging-udon-projects/) |
 | Network interception | No - MQTT traffic is entirely separate from VRChat's servers |
 

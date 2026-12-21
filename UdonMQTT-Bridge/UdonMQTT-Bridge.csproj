@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Suppress nullable warnings from verbatim-copied Core/ files (UdonMQTT source, no nullable annotations) -->
     <NoWarn>CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8619;CS8620;CS8625;CS8765</NoWarn>
-    <Version>1.6.0</Version>
+    <Version>1.6.1</Version>
     <AssemblyName>UdonMQTT-Bridge</AssemblyName>
     <RootNamespace>UdonMQTT_Bridge</RootNamespace>
     <ApplicationIcon>Assets\mqtt_icon.ico</ApplicationIcon>
