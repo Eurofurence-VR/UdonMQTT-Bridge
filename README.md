@@ -89,7 +89,7 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 
 - **Connection key rotation**: the bridge generates a random key `<session>-<key>` (4 + 8 alphanumeric characters), rotated on a configurable interval with a grace period for the old key. Log commands must include the current key to be processed, preventing stale log replay. The session part stays the same across rotations and changes with every bridge session.
 - **Topic restriction**: All MQTT operations are restricted to the configured `BaseTopic` prefix. Publishing or subscribing to topics outside this prefix (or under the reserved `bridge/` subtopic) is rejected.
-- **User whitelist**: The in-world UdonSharp behaviour only activates for players listed in `whitelistedUsers`. For all other players, the GameObject is disabled entirely.
+- **User whitelist**: in the world only a player listed in the manager's `whitelistedUsers` can be the bridge client; with a UdonMQTT Security Manager, exactly one of them is, chosen automatically or by the instance owner. Every other client writes no commands and receives nothing.
 
 ---
 
