@@ -68,9 +68,8 @@ namespace UdonMQTT_Bridge.Services
     {
         public bool Available { get; set; }
         public bool MqttConnected { get; set; }
-        public bool VrchatStarted { get; set; }
-        public bool WindowFound { get; set; }
         public bool LogfileFound { get; set; }
+        public bool MidiPortFound { get; set; }
         public bool WorldConnected { get; set; }
         public long MqttMessagesPublished { get; set; }
         public long MqttMessagesReceived { get; set; }
@@ -107,9 +106,8 @@ namespace UdonMQTT_Bridge.Services
             {
                 Available = true,
                 MqttConnected = s.MqttConnected,
-                VrchatStarted = s.VrchatStarted,
-                WindowFound = s.WindowFound,
                 LogfileFound = s.LogfileFound,
+                MidiPortFound = s.MidiPortFound,
                 WorldConnected = s.WorldConnected,
                 MqttMessagesPublished = s.MqttMessagesPublished,
                 MqttMessagesReceived = s.MqttMessagesReceived,
@@ -206,9 +204,8 @@ namespace UdonMQTT_Bridge.Services
             {
                 Available = true,
                 MqttConnected = GetBool(vals, "udonmqtt_mqtt_connected"),
-                VrchatStarted = GetBool(vals, "udonmqtt_vrchat_started"),
-                WindowFound = GetBool(vals, "udonmqtt_window_found"),
                 LogfileFound = GetBool(vals, "udonmqtt_logfile_found"),
+                MidiPortFound = GetBool(vals, "udonmqtt_midi_port_found"),
                 WorldConnected = GetBool(vals, "udonmqtt_world_connected"),
                 MqttMessagesPublished = (long)GetVal(vals, "udonmqtt_mqtt_messages_published_total"),
                 MqttMessagesReceived = (long)GetVal(vals, "udonmqtt_mqtt_messages_received_total"),

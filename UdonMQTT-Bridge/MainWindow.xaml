@@ -147,28 +147,23 @@
                                     <UniformGrid Columns="2">
                                         <DockPanel Margin="0,2">
                                             <c:Bevel Style="{StaticResource Lamp}" Background="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
-                                            <TextBlock Text="MQTT Broker:" Width="90"/>
+                                            <TextBlock Text="MQTT Broker:" Width="105"/>
                                             <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}"/>
                                         </DockPanel>
                                         <DockPanel Margin="0,2">
-                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding VrchatStarted, Converter={StaticResource BoolToStatusBrush}}"/>
-                                            <TextBlock Text="VRChat Process:" Width="90"/>
-                                            <TextBlock Text="{Binding VrchatStarted, Converter={StaticResource BoolToStatusText}, ConverterParameter='Running|Not Running'}"/>
-                                        </DockPanel>
-                                        <DockPanel Margin="0,2">
-                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding WindowFound, Converter={StaticResource BoolToStatusBrush}}"/>
-                                            <TextBlock Text="VRChat Window:" Width="90"/>
-                                            <TextBlock Text="{Binding WindowFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"/>
-                                        </DockPanel>
-                                        <DockPanel Margin="0,2">
                                             <c:Bevel Style="{StaticResource Lamp}" Background="{Binding LogfileFound, Converter={StaticResource BoolToStatusBrush}}"/>
-                                            <TextBlock Text="VRChat Log File:" Width="90"/>
-                                            <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"/>
+                                            <TextBlock Text="VRChat Log Found:" Width="105"/>
+                                            <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Yes|No'}"/>
                                         </DockPanel>
                                         <DockPanel Margin="0,2">
                                             <c:Bevel Style="{StaticResource Lamp}" Background="{Binding WorldConnected, Converter={StaticResource BoolToStatusBrush}}"/>
-                                            <TextBlock Text="Udon World:" Width="90"/>
+                                            <TextBlock Text="Udon World:" Width="105"/>
                                             <TextBlock Text="{Binding WorldConnected, Converter={StaticResource BoolToStatusText}, ConverterParameter='Connected|Not Connected'}"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding MidiPortFound, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="MIDI Port Found:" Width="105"/>
+                                            <TextBlock Text="{Binding MidiPortFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Yes|No'}"/>
                                         </DockPanel>
                                         <TextBlock Margin="16,2,0,2"><Run Text="Active Subscriptions:"/> <Run Text="{Binding Subscriptions, Mode=OneWay}"/></TextBlock>
                                     </UniformGrid>

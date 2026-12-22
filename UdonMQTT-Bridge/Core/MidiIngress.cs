@@ -48,6 +48,13 @@ namespace UdonMQTT
         OutputDevice _device;
         long _nextOpenAttemptMs;
 
+        // Looks for the port all the time: the device itself is opened with the first line only.
+        const int PortCheckMs = 5000;
+        readonly Timer _portCheck;
+        readonly object _portLock = new object();
+        bool? _portFound;
+        bool _disposed;
+
         readonly object _sync = new object();
         readonly AutoResetEvent _feedback = new AutoResetEvent(false);
         int _ackSeq = -1;
@@ -81,6 +88,7 @@ namespace UdonMQTT
             _debug = config.DebugMode;
             _nextSeq = Random.Shared.Next(128);
             Console.WriteLine($"MIDI ingress on port '{_deviceName}': {events} events per frame, {_maxPayload} payload bytes.");
+            _portCheck = new Timer(_ => CheckPort(), null, 0, PortCheckMs);
         }
 
         /// <summary>True while a sent frame waits for its acknowledgement; the log parser tails fast then.</summary>
@@ -347,6 +355,37 @@ namespace UdonMQTT
             FrameSent?.Invoke();
         }
 
+        void CheckPort()
+        {
+            bool found = PortExists(_deviceName);
+            lock (_portLock)
+            {
+                if (_disposed || found == _portFound) return;
+                _portFound = found;
+                PrometheusMetricsNet.SetMidiPortFound(found);
+                Console.WriteLine(found ? $"MIDI port '{_deviceName}' found." : $"[WARN] MIDI port '{_deviceName}' not found.");
+            }
+        }
+
+        /// <summary>Whether this machine has a MIDI output with exactly this name.</summary>
+        internal static bool PortExists(string name)
+        {
+            try
+            {
+                bool found = false;
+                foreach (var device in OutputDevice.GetAll())
+                {
+                    found |= device.Name == name;
+                    device.Dispose();
+                }
+                return found;
+            }
+            catch
+            {
+                return false; // no MIDI subsystem
+            }
+        }
+
         bool EnsureDevice()
         {
             if (_device != null) return true;
@@ -432,6 +471,12 @@ namespace UdonMQTT
 
         public void Dispose()
         {
+            _portCheck.Dispose();
+            lock (_portLock)
+            {
+                _disposed = true;
+                PrometheusMetricsNet.SetMidiPortFound(false);
+            }
             _device?.Dispose();
             _device = null;
             _feedback.Dispose();

@@ -433,8 +433,6 @@ namespace UdonMQTT
                         if (debugMode) Console.WriteLine("[DEBUG] VRChat window lost, retrying.");
                         windowFound = false;
                         windowPid = 0;
-                        PrometheusMetricsNet.SetWindowFound(false);
-                        PrometheusMetricsNet.SetVrchatStarted(false);
                         PrometheusMetricsNet.IncrementError();
                     }
 
@@ -460,8 +458,6 @@ namespace UdonMQTT
                         windowPid = pid;
                         if (debugMode) Console.WriteLine($"[DEBUG] VRChat window found! PID={pid}");
                         windowFound = true;
-                        PrometheusMetricsNet.SetWindowFound(true);
-                        PrometheusMetricsNet.SetVrchatStarted(true);
                     }
                     else
                     {

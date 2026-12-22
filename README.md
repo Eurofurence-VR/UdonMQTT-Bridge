@@ -18,6 +18,7 @@ UdonMQTT-Bridge adds:
 - **One-click start/stop** with a live status indicator
 - **Live status dashboard** showing connection states and message counters
 - **Settings editor** for all configuration options (no manual JSON editing)
+- **Tray icon** that shows a connected world and its traffic
 - **Persistent console log** with timestamps, auto-scroll, and log rotation
 - **Prometheus metrics** polling for real-time observability
 
@@ -60,9 +61,8 @@ The status tab shows the live state of UdonMQTT after it is started.
 | Field | Description |
 |---|---|
 | MQTT Broker | Whether the MQTT client is connected to the broker |
-| VRChat Process | Whether VRChat.exe is running |
-| VRChat Window | Whether the VRChat window was found (the bridge follows the log of its process) |
-| Log File | Whether the VRChat log file is being actively parsed |
+| VRChat Log Found | Whether the log file of the running VRChat was found and is being read |
+| MIDI Port Found | Whether the MIDI port from the settings exists on this computer (checked every 5 seconds) |
 | Udon World | Whether the current VRChat world has loaded an Udon script |
 | Active Subscriptions | Number of active MQTT topic subscriptions |
 
@@ -70,7 +70,7 @@ The status tab shows the live state of UdonMQTT after it is started.
 
 The dashboard reads metric values directly in-process (the Prometheus HTTP endpoint remains for external scraping), so a metrics-port conflict cannot blank the Status tab. The **Refresh Now** button forces an immediate update.
 
-**Console log:** Timestamped output from UdonMQTT with severity coloring (errors red, warnings amber, debug muted), a live text filter, Copy and Open-Log-Folder buttons, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\UdonMQTT\UdonMQTT_*.log` with rotation (max 5 files).
+**Console log:** Timestamped output from UdonMQTT with severity coloring (errors red, warnings yellow, debug gray), a live text filter, Copy and Open-Log-Folder buttons, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\UdonMQTT\UdonMQTT_*.log` with rotation (max 5 files).
 
 ### Tray Icon
 
@@ -78,20 +78,20 @@ While a world is connected, the two computers of a dial-up connection appear in 
 
 ### Settings Tab
 
-All settings are edited in-app. Changes are not applied until **Save** is clicked. Unsaved changes are indicated in the status bar.
+All settings are edited in-app. Changes are not applied until **Save** is clicked. The number of unsaved changes is shown next to the buttons.
 
 | Group | Settings |
 |---|---|
 | **MQTT** | Broker address, port, username, password, TLS toggle, allow untrusted certs, ignore cert errors, base topic, join-world topic, auto-start on launch, **Test Connection** button |
 | **Ingress** | MIDI port (lists the system's MIDI outputs), MIDI events per frame, MIDI query after (ms), MIDI ACK timeout (sec) |
-| **Rate Limiting** | Min line interval (ms), max message size |
+| **Rate limiting** | Min line interval (ms), max message size |
 | **Timing** | Log parser interval (ms), key rotation interval (min), key grace period (min), world ping timeout (sec), min VRC process age (sec) |
-| **Messages & Monitoring** | Prometheus host, Prometheus port |
+| **Monitoring** | Metrics host, metrics port |
 | **Debug** | Debug mode toggle |
 
 ![UdonMQTT-Bridge Settings tab](docs/images/bridge-settings.png)
 
-**Test Connection** connects to the broker with the current (unsaved) values and reports the result without starting the bridge. Values are validated and clamped to the wire-protocol hard limits on save. **Save & Restart** (shown while the bridge runs) applies changes immediately. **Reset Defaults** restores all fields to built-in defaults without saving. **Reload** discards unsaved edits and reloads from disk.
+**Test Connection** connects to the broker with the current (unsaved) values and reports the result without starting the bridge. Values are validated and clamped to the wire-protocol hard limits on save. **Save & Restart** (shown while the bridge runs) applies changes immediately. **Reset Defaults** restores all fields to built-in defaults without saving. **Reload from Disk** discards unsaved edits and reloads from disk.
 
 ---
 
@@ -121,6 +121,8 @@ The bridge sends each TB2 line as frames over a MIDI output that VRChat reads; t
 
    ![loopMIDI Setup tab: the UdonMQTT port](docs/images/loopmidi-port.png)
 
+   While the bridge runs, **MIDI Port Found** on the Status tab shows whether it sees the port.
+
 2. On the **Advanced** tab untick **Feedback-Detection**. Under this traffic it mutes the port, and every frame is lost until the port is unmuted.
 
    ![loopMIDI Advanced tab: Feedback-Detection off](docs/images/loopmidi-feedback-off.png)
@@ -138,7 +140,7 @@ The bridge sends each TB2 line as frames over a MIDI output that VRChat reads; t
 
 UdonMQTT exposes Prometheus metrics at `http://127.0.0.1:9100/metrics` (configurable via `PrometheusMetricsHost` and `PrometheusMetricsPort`).
 
-Key metrics: `udonmqtt_mqtt_messages_published_total`, `udonmqtt_mqtt_messages_received_total`, `udonmqtt_mqtt_connected`, `udonmqtt_world_connected`, `udonmqtt_window_found`, `udonmqtt_logfile_found`, `udonmqtt_ingress_lines_sent_total`, `udonmqtt_ingress_records_sent_total`, `udonmqtt_ingress_queue_depth`, `udonmqtt_world_last_ping_timestamp_seconds`, `udonmqtt_world_badlines_total`, `udonmqtt_midi_frames_total{result}` (acked / resent / nak / failed), `udonmqtt_vrchat_midi_errors_total{kind}` (read / open), `udonmqtt_commands_rejected_stale_key_total`, `udonmqtt_errors_total`, `udonmqtt_process_uptime_seconds`.
+Key metrics: `udonmqtt_mqtt_messages_published_total`, `udonmqtt_mqtt_messages_received_total`, `udonmqtt_mqtt_connected`, `udonmqtt_world_connected`, `udonmqtt_logfile_found`, `udonmqtt_midi_port_found`, `udonmqtt_ingress_lines_sent_total`, `udonmqtt_ingress_records_sent_total`, `udonmqtt_ingress_queue_depth`, `udonmqtt_world_last_ping_timestamp_seconds`, `udonmqtt_world_badlines_total`, `udonmqtt_midi_frames_total{result}` (acked / resent / nak / failed), `udonmqtt_vrchat_midi_errors_total{kind}` (read / open), `udonmqtt_commands_rejected_stale_key_total`, `udonmqtt_errors_total`, `udonmqtt_process_uptime_seconds`.
 
 Per-topic traffic: `udonmqtt_mqtt_topic_messages_published_total{topic}` / `udonmqtt_mqtt_topic_published_bytes_total{topic}` (bridge → broker) and `udonmqtt_mqtt_topic_messages_received_total{topic}` / `udonmqtt_mqtt_topic_received_bytes_total{topic}` (broker → bridge), labelled with the concrete message topic. Per-subscription forwarding: `udonmqtt_mqtt_subscription_messages_forwarded_total{connection_id, topic}` / `udonmqtt_mqtt_subscription_forwarded_bytes_total{connection_id, topic}`, labelled with the subscribed topic *filter*, counted only for messages actually queued for the world - these back the Status tab's subscription table. Each label family (published topics, received topics, subscription filters) is independently capped at 100 distinct values; overflow folds into `(other)`.
 
@@ -219,7 +221,7 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```
 UdonMQTT-Bridge/
 ├── Core/               # UdonMQTT engine (MQTT, MIDI ingress, log parser, Prometheus)
-├── Services/           # Bridge lifecycle, config I/O, metrics fetching, console capture
+├── Services/           # Bridge lifecycle, config I/O, metrics fetching, console capture, tray icon
 ├── ViewModels/         # MVVM view models (MainViewModel, SettingsViewModel, DebugViewModel)
 ├── Controls/           # Classic 3D borders, icons read from Windows DLLs
 ├── Converters/         # WPF value converters (bool → color/visibility, uptime formatting)

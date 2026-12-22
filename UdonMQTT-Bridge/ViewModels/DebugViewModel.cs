@@ -43,14 +43,11 @@ namespace UdonMQTT_Bridge.ViewModels
         private bool _mqttConnected;
         public bool MqttConnected { get => _mqttConnected; private set => SetField(ref _mqttConnected, value); }
 
-        private bool _vrchatStarted;
-        public bool VrchatStarted { get => _vrchatStarted; private set => SetField(ref _vrchatStarted, value); }
-
-        private bool _windowFound;
-        public bool WindowFound { get => _windowFound; private set => SetField(ref _windowFound, value); }
-
         private bool _logfileFound;
         public bool LogfileFound { get => _logfileFound; private set => SetField(ref _logfileFound, value); }
+
+        private bool _midiPortFound;
+        public bool MidiPortFound { get => _midiPortFound; private set => SetField(ref _midiPortFound, value); }
 
         private bool _worldConnected;
         public bool WorldConnected { get => _worldConnected; private set => SetField(ref _worldConnected, value); }
@@ -205,13 +202,14 @@ namespace UdonMQTT_Bridge.ViewModels
                 : new MetricsSnapshot { Available = false };
 
             MetricsAvailable = snap.Available;
+
+            // the snapshot of a stopped bridge has every state off; the counters keep their last values
+            MqttConnected = snap.MqttConnected;
+            LogfileFound = snap.LogfileFound;
+            MidiPortFound = snap.MidiPortFound;
+            WorldConnected = snap.WorldConnected;
             if (!snap.Available) return;
 
-            MqttConnected = snap.MqttConnected;
-            VrchatStarted = snap.VrchatStarted;
-            WindowFound = snap.WindowFound;
-            LogfileFound = snap.LogfileFound;
-            WorldConnected = snap.WorldConnected;
             MessagesPublished = snap.MqttMessagesPublished;
             MessagesReceived = snap.MqttMessagesReceived;
             ConnectionChanges = snap.MqttConnectionChanges;
