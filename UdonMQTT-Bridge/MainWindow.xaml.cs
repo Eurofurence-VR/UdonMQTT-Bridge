@@ -1,6 +1,8 @@
 using System.Collections.Specialized;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using UdonMQTT_Bridge.ViewModels;
 
 namespace UdonMQTT_Bridge
@@ -8,6 +10,7 @@ namespace UdonMQTT_Bridge
     public partial class MainWindow : Window
     {
         private readonly MainViewModel _vm;
+        private readonly Services.TrayIcon _tray;
 
         public MainWindow()
         {
@@ -30,6 +33,8 @@ namespace UdonMQTT_Bridge
 
             // Wire auto-scroll: whenever a batch of log lines lands, scroll to the bottom
             _vm.Debug.LogLines.CollectionChanged += OnLogLinesChanged;
+
+            _tray = new Services.TrayIcon(this, _vm);
         }
 
         private ScrollViewer? _logScrollViewer;
@@ -66,8 +71,39 @@ namespace UdonMQTT_Bridge
             _vm.Settings.Password = SettingsPasswordBox.Password;
         }
 
+        // ── Title bar ─────────────────────────────────────────────────────────
+        private const int DwmWindowCornerPreference = 33;
+        private const int DwmDoNotRound = 1;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        private void Window_SourceInitialized(object sender, EventArgs e)
+        {
+            int corners = DwmDoNotRound;
+            DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DwmWindowCornerPreference, ref corners, sizeof(int));
+        }
+
+        protected override void OnStateChanged(EventArgs e)
+        {
+            base.OnStateChanged(e);
+            bool maximized = WindowState == WindowState.Maximized;
+            // a maximized window with its own frame reaches over the screen edge by the resize border
+            Frame.Margin = maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness();
+            // Marlett: 1 = maximize, 2 = restore
+            MaximizeButton.Content = maximized ? "2" : "1";
+        }
+
+        private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+        private void Maximize_Click(object sender, RoutedEventArgs e)
+            => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+        private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
         private void Window_Closed(object sender, EventArgs e)
         {
+            _tray.Dispose();
             _vm.Dispose();
         }
     }

@@ -22,9 +22,6 @@ jobs:
         platform:
           - display: "win-x64"
             rid: "win-x64"
-    env:
-      PROJECT_PATH: UdonMQTT-Bridge/UdonMQTT-Bridge.csproj
-      PUBLISH_DIR: out
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,37 +41,15 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-
 
-      - name: Restore
-        run: dotnet restore "${{ env.PROJECT_PATH }}"
-
-      - name: Publish — ${{ matrix.platform.display }} / ${{ matrix.configuration }}
-        run: >
-          dotnet publish "${{ env.PROJECT_PATH }}"
-          --configuration ${{ matrix.configuration }}
-          --runtime ${{ matrix.platform.rid }}
-          --self-contained false
-          --output "${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}"
-
-      - name: Zip published output (7-Zip max compression)
+      - name: Publish, ZIP and installer
         shell: powershell
-        run: |
-          $src     = "${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}"
-          $zipName = "UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip"
-          & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=9 -mmt=on $zipName "$src\*"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: ./build-publish.ps1 -Configuration "${{ matrix.configuration }}" -Rid "${{ matrix.platform.rid }}"
 
-      - name: Upload build artifacts
+      - name: Upload release files as artifact (for release job)
         uses: actions/upload-artifact@v4
         with:
-          name: UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.display }}
-          path: ${{ env.PUBLISH_DIR }}/${{ matrix.platform.rid }}/${{ matrix.configuration }}/**
-          if-no-files-found: error
-
-      - name: Upload zipped asset as artifact (for release job)
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-zips-${{ matrix.configuration }}-${{ matrix.platform.display }}
-          path: UdonMQTT-Bridge-${{ matrix.configuration }}-${{ matrix.platform.rid }}.zip
+          name: release-${{ matrix.configuration }}-${{ matrix.platform.display }}
+          path: out/release/*
           if-no-files-found: error
 
   release:
@@ -93,7 +68,7 @@ jobs:
             echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Download all zipped build artifacts
+      - name: Download the release files
         uses: actions/download-artifact@v4
         with:
           path: ./dist
@@ -106,5 +81,6 @@ jobs:
           prerelease: ${{ fromJSON(github.event.inputs.prerelease || 'false') }}
           files: |
             dist/**/*.zip
+            dist/**/*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

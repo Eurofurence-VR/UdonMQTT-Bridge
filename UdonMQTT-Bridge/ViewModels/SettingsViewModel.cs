@@ -254,6 +254,8 @@ namespace UdonMQTT_Bridge.ViewModels
             HasUnsavedChanges = _changedProperties.Count > 0;
             StatusMessage = "";
             OnPropertyChanged(nameof(ChangedProperties));
+            OnPropertyChanged(nameof(UnsavedCount));
+            OnPropertyChanged(nameof(ChangedSummary));
         }
 
         public void Save()
@@ -267,6 +269,8 @@ namespace UdonMQTT_Bridge.ViewModels
                 : "Saved. Restart the bridge for changes to take effect.";
             if (clamped) RefreshAllBindings();
             OnPropertyChanged(nameof(ChangedProperties));
+            OnPropertyChanged(nameof(UnsavedCount));
+            OnPropertyChanged(nameof(ChangedSummary));
         }
 
         /// <summary>Applies the wire-protocol hard limits plus basic sanity clamps before
