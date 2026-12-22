@@ -151,7 +151,7 @@ users without monitoring infrastructure. Pairs with B5's tray balloon.
 
 Out of scope to *restart* VRChat from the bridge (the separate VRC Launcher owns that),
 but the bridge is the component that *knows* VRChat exited. The state is now visible
-externally via `bridge/state` + the window/process gauges; optionally add an
+externally via `bridge/state` + the log file and MIDI port gauges; optionally add an
 "exec command when VRChat missing > N min" config hook so operators can wire their own
 restart.
 

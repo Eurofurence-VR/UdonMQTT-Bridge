@@ -116,6 +116,12 @@ namespace UdonMQTT_Bridge.Tests
         }
 
         [Fact]
+        public void PortExists_IsFalseForUnknownPort()
+        {
+            Assert.False(MidiIngress.PortExists("no MIDI port has this name"));
+        }
+
+        [Fact]
         public void MaxFrame_FitsSixtyFourEvents()
         {
             int payload = MidiIngress.MaxPayloadForEvents(MidiIngress.MaxEventsPerFrame);

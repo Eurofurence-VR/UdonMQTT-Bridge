@@ -132,17 +132,13 @@ namespace UdonMQTT
             "udonmqtt_mqtt_connected",
             "Whether UdonMQTT is currently connected to the MQTT broker (1 = connected, 0 = disconnected).");
 
-        private static readonly Gauge VrchatStarted = Metrics.CreateGauge(
-            "udonmqtt_vrchat_started",
-            "Whether VRChat has been started (1 = started, 0 = not started).");
-
-        private static readonly Gauge WindowFound = Metrics.CreateGauge(
-            "udonmqtt_window_found",
-            "Whether UdonMQTT has found the VRChat window (1 = found, 0 = not found).");
-
         private static readonly Gauge LogfileFound = Metrics.CreateGauge(
             "udonmqtt_logfile_found",
             "Whether UdonMQTT has found the VRChat log file (1 = found, 0 = not found).");
+
+        private static readonly Gauge MidiPortFound = Metrics.CreateGauge(
+            "udonmqtt_midi_port_found",
+            "Whether the configured MIDI port exists on this machine (1 = found, 0 = not found).");
 
         private static readonly Gauge WorldConnected = Metrics.CreateGauge(
             "udonmqtt_world_connected",
@@ -372,14 +368,9 @@ namespace UdonMQTT
             MqttConnected.Set(connected ? 1 : 0);
         }
 
-        public static void SetVrchatStarted(bool started)
+        public static void SetMidiPortFound(bool found)
         {
-            VrchatStarted.Set(started ? 1 : 0);
-        }
-
-        public static void SetWindowFound(bool found)
-        {
-            WindowFound.Set(found ? 1 : 0);
+            MidiPortFound.Set(found ? 1 : 0);
         }
 
         public static void SetLogfileFound(bool found)
@@ -479,9 +470,8 @@ namespace UdonMQTT
         internal sealed class Snapshot
         {
             public bool MqttConnected;
-            public bool VrchatStarted;
-            public bool WindowFound;
             public bool LogfileFound;
+            public bool MidiPortFound;
             public bool WorldConnected;
             public long MqttMessagesPublished;
             public long MqttMessagesReceived;
@@ -513,9 +503,8 @@ namespace UdonMQTT
             var snap = new Snapshot
             {
                 MqttConnected = MqttConnected.Value >= 1,
-                VrchatStarted = VrchatStarted.Value >= 1,
-                WindowFound = WindowFound.Value >= 1,
                 LogfileFound = LogfileFound.Value >= 1,
+                MidiPortFound = MidiPortFound.Value >= 1,
                 WorldConnected = WorldConnected.Value >= 1,
                 MqttMessagesPublished = (long)MqttMessagesPublishedTotal.Value,
                 MqttMessagesReceived = (long)MqttMessagesReceivedTotal.Value,
