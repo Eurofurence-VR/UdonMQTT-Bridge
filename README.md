@@ -37,13 +37,15 @@ UdonMQTT-Bridge adds:
 
 ## Getting Started
 
-1. Download the latest release and run `UdonMQTT-Bridge.exe`.
+1. Download the latest release and install it:
+   - `UdonMQTT-Bridge-<version>-Setup.exe` installs for the current user, without administrator rights, and updates an existing installation. `/S` installs silently, `/D=<folder>` (last argument, no quotes) sets the folder.
+   - `UdonMQTT-Bridge-<version>-win-x64.zip` is the portable version: unpack the `UdonMQTT-Bridge` folder anywhere and run `UdonMQTT-Bridge.exe` in it.
 2. Create the loopMIDI port `UdonMQTT` with feedback detection off and start VRChat with `--midi=UdonMQTT` ([MIDI Ingress](#midi-ingress)).
 3. Open the **Settings** tab and configure your MQTT broker address, port, credentials, and topics.
 4. Click **Save**, then switch to the **Status** tab and click **Start**.
-5. The status cards update every 2 seconds. Console output appears in the log panel below.
+5. The status and the counters update every 2 seconds. Console output appears in the log panel below.
 
-Configuration is stored at `%LOCALAPPDATA%\UdonMQTT\mqtt_config.json` and is created automatically with defaults on first run.
+Configuration is stored at `%LOCALAPPDATA%\UdonMQTT\mqtt_config.json` and is created automatically with defaults on first run. Updates keep it; the uninstaller deletes it, with the logs, only when you tick that option.
 
 ---
 
@@ -53,9 +55,9 @@ Configuration is stored at `%LOCALAPPDATA%\UdonMQTT\mqtt_config.json` and is cre
 
 The status tab shows the live state of UdonMQTT after it is started.
 
-**Connection status cards:**
+**Connection status:**
 
-| Card | Description |
+| Field | Description |
 |---|---|
 | MQTT Broker | Whether the MQTT client is connected to the broker |
 | VRChat Process | Whether VRChat.exe is running |
@@ -64,11 +66,15 @@ The status tab shows the live state of UdonMQTT after it is started.
 | Udon World | Whether the current VRChat world has loaded an Udon script |
 | Active Subscriptions | Number of active MQTT topic subscriptions |
 
-**Counter cards:** Messages Published, Messages Received, Lines Sent, Log Lines Parsed, Errors, Dropped Messages, World Badlines, MIDI Resends, Queued Records, Last World PING age, Reconnects, and Uptime. The subscription table lists each world subscription with its forwarded message count, forwarded payload bytes, and pending queue depth.
+**Statistics:** Messages Published, Messages Received, Lines Sent, Log Lines Parsed, Errors, Dropped Messages, World Badlines, MIDI Resends, Queued Records, Last World PING age, Reconnects, and Uptime. The subscription table lists each world subscription with its forwarded message count, forwarded payload bytes, and pending queue depth.
 
-The dashboard reads metric values directly in-process (the Prometheus HTTP endpoint remains for external scraping), so a metrics-port conflict cannot blank the Status tab. The **Refresh** button forces an immediate update.
+The dashboard reads metric values directly in-process (the Prometheus HTTP endpoint remains for external scraping), so a metrics-port conflict cannot blank the Status tab. The **Refresh Now** button forces an immediate update.
 
 **Console log:** Timestamped output from UdonMQTT with severity coloring (errors red, warnings amber, debug muted), a live text filter, Copy and Open-Log-Folder buttons, capped at 500 lines. Auto-scroll can be toggled. Logs are saved to `%LOCALAPPDATA%\UdonMQTT\UdonMQTT_*.log` with rotation (max 5 files).
+
+### Tray Icon
+
+While a world is connected, the two computers of a dial-up connection appear in the notification area. One screen lights up for lines sent to the world, the other for messages the world publishes. Double-click opens the window; right-click offers **Open** and **Stop**.
 
 ### Settings Tab
 
@@ -192,6 +198,14 @@ dotnet build
 
 Requires the [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). The project targets `net8.0-windows` (WPF).
 
+To build the two release files (portable ZIP and installer) into `out\release`:
+
+```powershell
+.\build-publish.ps1
+```
+
+The installer is an [NSIS](https://nsis.sourceforge.io) script in `installer/`; the build script downloads the NSIS version it needs. The telephone and connection icons are read at run time from the DLLs of the installed Windows.
+
 To produce a self-contained executable:
 
 ```bash
@@ -207,6 +221,7 @@ UdonMQTT-Bridge/
 ├── Core/               # UdonMQTT engine (MQTT, MIDI ingress, log parser, Prometheus)
 ├── Services/           # Bridge lifecycle, config I/O, metrics fetching, console capture
 ├── ViewModels/         # MVVM view models (MainViewModel, SettingsViewModel, DebugViewModel)
+├── Controls/           # Classic 3D borders, icons read from Windows DLLs
 ├── Converters/         # WPF value converters (bool → color/visibility, uptime formatting)
 ├── docs/               # Design backlog and README images
 ├── MainWindow.xaml     # Two-tab UI (Status + Settings)

@@ -504,6 +504,10 @@ namespace UdonMQTT
             public System.Collections.Generic.Dictionary<int, (long Messages, long Bytes)> Forwarded = new();
         }
 
+        /// <summary>Lines sent to the world and messages published by it, for the tray icon.</summary>
+        internal static (long ToWorld, long FromWorld) WorldTraffic
+            => ((long)IngressLinesSentTotal.Value, (long)MqttMessagesPublishedTotal.Value);
+
         internal static Snapshot GetSnapshot()
         {
             var snap = new Snapshot

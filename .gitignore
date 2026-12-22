@@ -405,3 +405,6 @@ UdonMIDI2MQTT/teVirtualMIDI.cs
 #Windows stuff & IDE
 Thumbs.db
 .idea
+
+# build-publish.ps1
+/out/

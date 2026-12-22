@@ -2,494 +2,377 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:UdonMQTT_Bridge.Converters"
+        xmlns:c="clr-namespace:UdonMQTT_Bridge.Controls"
         Title="UdonMQTT Bridge"
-        Width="960" Height="820"
-        MinWidth="820" MinHeight="620"
-        Background="{StaticResource BgBrush}"
+        Width="800" Height="740"
+        MinWidth="720" MinHeight="560"
+        Background="{StaticResource FaceBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Microsoft Sans Serif" FontSize="11"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="Aliased"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         WindowStartupLocation="CenterScreen"
         Icon="Assets/mqtt_icon.ico"
+        SourceInitialized="Window_SourceInitialized"
         Closed="Window_Closed">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="19" ResizeBorderThickness="4" GlassFrameThickness="0" CornerRadius="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
     <Window.Resources>
-        <!-- Status card -->
-        <Style x:Key="StatusCard" TargetType="Border">
-            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="6"/>
-            <Setter Property="Padding"         Value="10,7"/>
-        </Style>
-        <!-- Counter card -->
-        <Style x:Key="CounterCard" TargetType="Border">
-            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="6"/>
-            <Setter Property="Padding"         Value="10,7"/>
-        </Style>
-        <!-- Big accent number -->
-        <Style x:Key="CounterValue" TargetType="TextBlock">
-            <Setter Property="FontSize"   Value="17"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-        </Style>
-        <!-- Small muted label beneath a counter -->
-        <Style x:Key="CounterLabel" TargetType="TextBlock">
-            <Setter Property="FontSize"   Value="11"/>
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-            <Setter Property="Margin"     Value="0,2,0,0"/>
-        </Style>
-        <!-- Error count: red when > 0 -->
         <conv:ErrorCountBrushConverter x:Key="ErrorCountBrush"/>
+
+        <!-- Status lamp: green or red, next to the state in words -->
+        <Style x:Key="Lamp" TargetType="c:Bevel">
+            <Setter Property="Kind"   Value="Status"/>
+            <Setter Property="Width"  Value="10"/>
+            <Setter Property="Height" Value="10"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <!-- Read-only value field of a counter -->
+        <Style x:Key="Counter" TargetType="c:Bevel">
+            <Setter Property="Kind"    Value="Status"/>
+            <Setter Property="Padding" Value="3,2"/>
+            <Setter Property="Width"   Value="62"/>
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+        </Style>
+        <Style x:Key="CounterValue" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+        <Style x:Key="CounterRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,10,4"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style x:Key="CounterLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <!-- Column header of the subscription list -->
+        <Style x:Key="ListHeader" TargetType="c:Bevel">
+            <Setter Property="Kind"       Value="Button"/>
+            <Setter Property="Background" Value="{StaticResource FaceBrush}"/>
+            <Setter Property="Padding"    Value="4,1"/>
+        </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <c:Bevel x:Name="Frame" Kind="Window" Background="{StaticResource FaceBrush}" Padding="2">
+        <DockPanel>
 
-        <!-- ══ Header ══════════════════════════════════════════════════════ -->
-        <Border Grid.Row="0"
-                Background="{StaticResource HeaderBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="16,11">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Branding -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="UdonMQTT" FontSize="18" FontWeight="Bold"/>
-                    <TextBlock Text=" Bridge" FontSize="18" FontWeight="Bold"
-                               Foreground="{StaticResource AccentBrush}"/>
+            <!-- ══ Title bar ═══════════════════════════════════════════════ -->
+            <DockPanel DockPanel.Dock="Top" Height="18">
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Setter Property="Background" Value="{StaticResource InactiveBrush}"/>
+                        <Setter Property="TextElement.Foreground" Value="{StaticResource InactiveTextBrush}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource CaptionBrush}"/>
+                                <Setter Property="TextElement.Foreground" Value="{StaticResource CaptionTextBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,2,0">
+                    <Button Style="{StaticResource CaptionButton}" Content="0" Click="Minimize_Click"
+                            AutomationProperties.Name="Minimize"/>
+                    <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="1" Click="Maximize_Click"
+                            AutomationProperties.Name="Maximize"/>
+                    <Button Style="{StaticResource CaptionButton}" Content="r" Click="Close_Click" Margin="2,0,0,0"
+                            AutomationProperties.Name="Close"/>
                 </StackPanel>
+                <Image Source="Assets/mqtt_icon.ico" Width="16" Height="16" Margin="2,0,4,0"/>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontWeight="Bold" VerticalAlignment="Center"/>
+            </DockPanel>
 
-                <!-- Bridge control -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
-                             Fill="{Binding IsRunning, Converter={StaticResource BoolToStatusBrush}}"/>
-                    <TextBlock Text="{Binding BridgeStatus}" FontSize="12"
-                               Foreground="{StaticResource MutedBrush}"
-                               VerticalAlignment="Center" MinWidth="80" Margin="0,0,12,0"/>
-                    <Button Content="▶  Start"
-                            Style="{StaticResource StartButton}"
-                            Command="{Binding StartCommand}"
-                            Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVisibility}}"
-                            Margin="0,0,6,0"/>
-                    <Button Content="■  Stop"
-                            Style="{StaticResource StopButton}"
-                            Command="{Binding StopCommand}"
-                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+            <!-- ══ Connection ══════════════════════════════════════════════ -->
+            <DockPanel DockPanel.Dock="Top" Margin="12,10,10,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="_Start" Command="{Binding StartCommand}" Margin="0,0,6,0"/>
+                    <Button Content="S_top" Command="{Binding StopCommand}"/>
                 </StackPanel>
-            </Grid>
-        </Border>
+                <Grid Width="32" Height="32" Margin="0,0,12,0">
+                    <Image Source="{c:WindowsIcon netshell.dll, 112}" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"/>
+                    <Image Source="{c:WindowsIcon netshell.dll, 113}" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           Visibility="{Binding IsRunning, Converter={StaticResource InverseBoolToVisibility}}"/>
+                </Grid>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="UdonMQTT Bridge"/>
+                    <TextBlock Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                        <Run Text="Status:"/>
+                        <Run Text="{Binding BridgeStatus, Mode=OneWay}" FontWeight="Bold"/>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
 
-        <!-- ══ Tabs ═════════════════════════════════════════════════════════ -->
-        <TabControl Grid.Row="1">
+            <!-- ══ Tabs ════════════════════════════════════════════════════ -->
+            <TabControl Margin="6,0,6,6">
 
             <!-- ─────────────────────────── Tab: Status ──────────────────── -->
             <TabItem Header="Status">
-                <Grid Background="{StaticResource BgBrush}" DataContext="{Binding Debug}">
+                <Grid DataContext="{Binding Debug}">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- ── Metrics panel ── -->
-                    <StackPanel Grid.Row="0" Margin="16,10">
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <!-- The picture of the installer, with the telephones of Windows -->
+                        <Canvas Width="122" Height="227" Margin="0,0,10,0" VerticalAlignment="Top"
+                                RenderOptions.BitmapScalingMode="NearestNeighbor">
+                            <Image Source="Assets/panel.bmp" Width="122" Height="227"/>
+                            <Image Source="{c:WindowsIcon rasdlg.dll, 52}" Width="32" Height="32" Canvas.Left="82" Canvas.Top="56"/>
+                            <Image Source="{c:WindowsIcon rasdlg.dll, 52}" Width="32" Height="32" Canvas.Left="12" Canvas.Top="160"/>
+                        </Canvas>
 
-                        <!-- Unavailable banner -->
-                        <Border Background="#2B1624"
-                                BorderBrush="{StaticResource RedBrush}"
-                                BorderThickness="1" CornerRadius="5"
-                                Padding="10,6" Margin="0,0,0,10"
-                                Visibility="{Binding MetricsAvailable, Converter={StaticResource InverseBoolToVisibility}}">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="7" Height="7" Fill="{StaticResource RedBrush}"
-                                         VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                <TextBlock Text="Bridge not running — press Start to bring the status live."
-                                           Foreground="{StaticResource RedBrush}" FontSize="11"/>
-                            </StackPanel>
-                        </Border>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
 
-                        <!-- Section label + refresh controls -->
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="CONNECTION STATUS"
-                                       FontSize="10" FontWeight="SemiBold"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <TextBlock Text="Auto-refreshes every 2 s"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
-                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <Button Content="Refresh Now"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Padding="8,3" FontSize="11"
-                                        Command="{Binding RefreshNowCommand}"/>
-                            </StackPanel>
+                            <GroupBox Header="Connection status">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <UniformGrid Columns="2">
+                                        <DockPanel Margin="0,2">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="MQTT Broker:" Width="90"/>
+                                            <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding VrchatStarted, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="VRChat Process:" Width="90"/>
+                                            <TextBlock Text="{Binding VrchatStarted, Converter={StaticResource BoolToStatusText}, ConverterParameter='Running|Not Running'}"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding WindowFound, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="VRChat Window:" Width="90"/>
+                                            <TextBlock Text="{Binding WindowFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding LogfileFound, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="VRChat Log File:" Width="90"/>
+                                            <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2">
+                                            <c:Bevel Style="{StaticResource Lamp}" Background="{Binding WorldConnected, Converter={StaticResource BoolToStatusBrush}}"/>
+                                            <TextBlock Text="Udon World:" Width="90"/>
+                                            <TextBlock Text="{Binding WorldConnected, Converter={StaticResource BoolToStatusText}, ConverterParameter='Connected|Not Connected'}"/>
+                                        </DockPanel>
+                                        <TextBlock Margin="16,2,0,2"><Run Text="Active Subscriptions:"/> <Run Text="{Binding Subscriptions, Mode=OneWay}"/></TextBlock>
+                                    </UniformGrid>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                                        <Button Content="_Refresh Now" Command="{Binding RefreshNowCommand}"
+                                                ToolTip="Auto-refreshes every 2 s"/>
+                                    </StackPanel>
+                                </Grid>
+                            </GroupBox>
+
+                            <GroupBox Grid.Row="1" Header="Statistics" Margin="0">
+                                <UniformGrid Columns="3" Margin="0,0,-10,0" VerticalAlignment="Center">
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MessagesPublished}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Published" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MessagesReceived}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Received" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding LinesSent}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Lines Sent" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding LogLinesProcessed}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Log Lines Parsed" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding Errors}" Style="{StaticResource CounterValue}" Foreground="{Binding Errors, Converter={StaticResource ErrorCountBrush}}"/></c:Bevel>
+                                        <TextBlock Text="Errors" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MessagesDropped}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Dropped (Oversized)" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}" ToolTip="Corrupt lines reported by the world (BADLINE). Stages: length gate / parse / record cap.">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding WorldBadlines}" Style="{StaticResource CounterValue}" Foreground="{Binding WorldBadlines, Converter={StaticResource ErrorCountBrush}}"/></c:Bevel>
+                                        <TextBlock Text="World Badlines" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}" ToolTip="MIDI frames sent again because the world reported them lost.">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding MidiResends}" Style="{StaticResource CounterValue}" Foreground="{Binding MidiResends, Converter={StaticResource ErrorCountBrush}}"/></c:Bevel>
+                                        <TextBlock Text="MIDI Resends" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}" ToolTip="TB2 records currently waiting to be sent to VRChat.">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding QueueDepth}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Queued Records" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}" ToolTip="Age of the world's last PING (expected ~every 10 s while a world is connected).">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding LastPingDisplay}" Style="{StaticResource CounterValue}" Foreground="{Binding LastPingStale, Converter={StaticResource BoolToWarnBrush}}"/></c:Bevel>
+                                        <TextBlock Text="Last World PING" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding ConnectionChanges}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Reconnects" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource CounterRow}">
+                                        <c:Bevel Style="{StaticResource Counter}"><TextBlock Text="{Binding UptimeSeconds, Converter={StaticResource UptimeConverter}}" Style="{StaticResource CounterValue}"/></c:Bevel>
+                                        <TextBlock Text="Uptime" Style="{StaticResource CounterLabel}"/>
+                                    </DockPanel>
+                                </UniformGrid>
+                            </GroupBox>
                         </Grid>
+                    </DockPanel>
 
-                        <!-- 6-column status cards (single row) -->
-                        <UniformGrid Columns="6" Margin="0,0,0,10">
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToGlyph}}"
-                                                   Foreground="{Binding MqttConnected, Converter={StaticResource BoolToStatusBrush}}"
-                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="MQTT Broker" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding MqttConnected, Converter={StaticResource BoolToStatusText}}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <TextBlock Text="{Binding VrchatStarted, Converter={StaticResource BoolToGlyph}}"
-                                                   Foreground="{Binding VrchatStarted, Converter={StaticResource BoolToStatusBrush}}"
-                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="VRChat Process" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding VrchatStarted, Converter={StaticResource BoolToStatusText}, ConverterParameter='Running|Not Running'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <TextBlock Text="{Binding WindowFound, Converter={StaticResource BoolToGlyph}}"
-                                                   Foreground="{Binding WindowFound, Converter={StaticResource BoolToStatusBrush}}"
-                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="VRChat Window" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding WindowFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToGlyph}}"
-                                                   Foreground="{Binding LogfileFound, Converter={StaticResource BoolToStatusBrush}}"
-                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="VRChat Log File" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding LogfileFound, Converter={StaticResource BoolToStatusText}, ConverterParameter='Found|Not Found'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource StatusCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                        <TextBlock Text="{Binding WorldConnected, Converter={StaticResource BoolToGlyph}}"
-                                                   Foreground="{Binding WorldConnected, Converter={StaticResource BoolToStatusBrush}}"
-                                                   FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock Text="Udon World" FontWeight="SemiBold" FontSize="12"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding WorldConnected, Converter={StaticResource BoolToStatusText}, ConverterParameter='Connected|Not Connected'}"
-                                               Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource StatusCard}" Margin="0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Subscriptions}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Active Subscriptions"   Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-
-                        <!-- Section label -->
-                        <TextBlock Text="WORLD SUBSCRIPTIONS"
-                                   FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   Margin="0,0,0,6"/>
-
-                        <!-- Active world subscriptions table (connection ID, topic, per-subscription traffic) -->
-                        <Border Style="{StaticResource StatusCard}" Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="No active subscriptions"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
-                                           Visibility="{Binding HasSubscriptions, Converter={StaticResource InverseBoolToVisibility}}"/>
-                                <StackPanel Visibility="{Binding HasSubscriptions, Converter={StaticResource BoolToVisibility}}">
-                                    <Grid Margin="0,0,0,4">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="60"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="80"/>
-                                            <ColumnDefinition Width="90"/>
-                                            <ColumnDefinition Width="70"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="CONN"
-                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                        <TextBlock Grid.Column="1" Text="TOPIC"
-                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"/>
-                                        <TextBlock Grid.Column="2" Text="MSGS"
-                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
-                                                   HorizontalAlignment="Right"/>
-                                        <TextBlock Grid.Column="3" Text="BYTES"
-                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
-                                                   HorizontalAlignment="Right"/>
-                                        <TextBlock Grid.Column="4" Text="QUEUED"
-                                                   FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}"
-                                                   HorizontalAlignment="Right"/>
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding WorldSubscriptions}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="0,1">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="60"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="80"/>
-                                                        <ColumnDefinition Width="90"/>
-                                                        <ColumnDefinition Width="70"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{Binding ConnectionId}"
-                                                               Foreground="{StaticResource MutedBrush}"
-                                                               FontFamily="Consolas" FontSize="12"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Topic}"
-                                                               FontFamily="Consolas" FontSize="12"
-                                                               TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding MessagesDisplay}"
-                                                               FontFamily="Consolas" FontSize="12"
-                                                               HorizontalAlignment="Right"/>
-                                                    <TextBlock Grid.Column="3" Text="{Binding BytesDisplay}"
-                                                               FontFamily="Consolas" FontSize="12"
-                                                               HorizontalAlignment="Right"/>
-                                                    <TextBlock Grid.Column="4" Text="{Binding QueuedDisplay}"
-                                                               Foreground="{StaticResource WarningBrush}"
-                                                               FontFamily="Consolas" FontSize="12"
-                                                               HorizontalAlignment="Right"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Section label -->
-                        <TextBlock Text="STATISTICS"
-                                   FontSize="10" FontWeight="SemiBold"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   Margin="0,0,0,6"/>
-
-                        <!-- 4-column counter cards -->
-                        <UniformGrid Columns="4" Margin="0,0,0,0">
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MessagesPublished}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Published"              Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MessagesReceived}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Received"               Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding LinesSent}"    Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Lines Sent"             Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,0,6">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding LogLinesProcessed}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Log Lines Parsed"       Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Errors}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding Errors, Converter={StaticResource ErrorCountBrush}}"/>
-                                    <TextBlock Text="Errors"                 Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MessagesDropped}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Dropped (Oversized)"    Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,6"
-                                    ToolTip="Corrupt lines reported by the world (BADLINE). Stages: length gate / parse / record cap.">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding WorldBadlines}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding WorldBadlines, Converter={StaticResource ErrorCountBrush}}"/>
-                                    <TextBlock Text="World Badlines"         Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,0,6"
-                                    ToolTip="MIDI frames sent again because the world reported them lost.">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding MidiResends}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding MidiResends, Converter={StaticResource ErrorCountBrush}}"/>
-                                    <TextBlock Text="MIDI Resends"           Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0"
-                                    ToolTip="TB2 records currently waiting to be sent to VRChat.">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding QueueDepth}"   Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Queued Records"         Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0"
-                                    ToolTip="Age of the world's last PING (expected ~every 10 s while a world is connected).">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding LastPingDisplay}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{Binding LastPingStale, Converter={StaticResource BoolToWarnBrush}}"/>
-                                    <TextBlock Text="Last World PING"        Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,6,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding ConnectionChanges}" Style="{StaticResource CounterValue}"/>
-                                    <TextBlock Text="Reconnects"             Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource CounterCard}" Margin="0,0,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding UptimeSeconds, Converter={StaticResource UptimeConverter}}"
-                                               FontSize="17" FontWeight="Bold"
-                                               Foreground="{StaticResource AccentBrush}"/>
-                                    <TextBlock Text="Uptime"                 Style="{StaticResource CounterLabel}"/>
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-
-                    </StackPanel>
+                    <!-- ── World subscriptions: connection ID, topic, traffic ── -->
+                    <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Top" Text="World subscriptions:" Margin="0,0,0,3"/>
+                        <c:Bevel Kind="Field" Background="{StaticResource FieldBrush}" Height="104">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="50"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="60"/>
+                                        <ColumnDefinition Width="16"/>
+                                    </Grid.ColumnDefinitions>
+                                    <c:Bevel Grid.Column="0" Style="{StaticResource ListHeader}"><TextBlock Text="Conn"/></c:Bevel>
+                                    <c:Bevel Grid.Column="1" Style="{StaticResource ListHeader}"><TextBlock Text="Topic"/></c:Bevel>
+                                    <c:Bevel Grid.Column="2" Style="{StaticResource ListHeader}"><TextBlock Text="Messages" HorizontalAlignment="Right"/></c:Bevel>
+                                    <c:Bevel Grid.Column="3" Style="{StaticResource ListHeader}"><TextBlock Text="Bytes" HorizontalAlignment="Right"/></c:Bevel>
+                                    <c:Bevel Grid.Column="4" Style="{StaticResource ListHeader}"><TextBlock Text="Queued" HorizontalAlignment="Right"/></c:Bevel>
+                                    <c:Bevel Grid.Column="5" Style="{StaticResource ListHeader}"/>
+                                </Grid>
+                                <Grid>
+                                    <TextBlock Text="No active subscriptions" Margin="6,4"
+                                               Foreground="{StaticResource ShadowBrush}"
+                                               Visibility="{Binding HasSubscriptions, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                    <ScrollViewer VerticalScrollBarVisibility="Visible"
+                                                  Visibility="{Binding HasSubscriptions, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl ItemsSource="{Binding WorldSubscriptions}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,1">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="50"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="80"/>
+                                                            <ColumnDefinition Width="60"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding ConnectionId}" Margin="6,0"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Topic}" Margin="6,0" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding MessagesDisplay}" Margin="6,0" HorizontalAlignment="Right"/>
+                                                        <TextBlock Grid.Column="3" Text="{Binding BytesDisplay}" Margin="6,0" HorizontalAlignment="Right"/>
+                                                        <TextBlock Grid.Column="4" Text="{Binding QueuedDisplay}" Margin="6,0" HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </DockPanel>
+                        </c:Bevel>
+                    </DockPanel>
 
                     <!-- ── Log toolbar ── -->
-                    <Border Grid.Row="1"
-                            Background="{StaticResource HeaderBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="0,1,0,1"
-                            Padding="12,7">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                <CheckBox Content="Auto-scroll" IsChecked="{Binding AutoScroll}"
-                                          VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                <Rectangle Width="1" Height="16" Fill="{StaticResource BorderBrush}"
-                                           VerticalAlignment="Center" Margin="0,0,14,0"/>
-                                <Button Content="Clear"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Padding="10,4" FontSize="12"
-                                        Command="{Binding ClearLogCommand}"
-                                        Margin="0,0,8,0"/>
-                                <Button Content="Copy"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Padding="10,4" FontSize="12"
-                                        Command="{Binding CopyLogCommand}"
-                                        ToolTip="Copy the visible console buffer to the clipboard"
-                                        Margin="0,0,8,0"/>
-                                <Button Content="Open Log Folder"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Padding="10,4" FontSize="12"
-                                        Command="{Binding OpenLogFolderCommand}"
-                                        ToolTip="Open %LOCALAPPDATA%\UdonMQTT (rotated UdonMQTT_*.log files)"
-                                        Margin="0,0,14,0"/>
-                                <TextBlock Text="Filter:"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="12"
-                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            </StackPanel>
-                            <TextBox Grid.Column="1"
-                                     Text="{Binding LogFilter, UpdateSourceTrigger=PropertyChanged}"
-                                     Padding="8,3" FontSize="12" MaxWidth="260"
-                                     HorizontalAlignment="Left" MinWidth="160"
-                                     VerticalAlignment="Center"
-                                     ToolTip="Show only lines containing this text (case-insensitive)"/>
-                        </Grid>
-                    </Border>
+                    <DockPanel Grid.Row="2" Margin="0,0,0,6">
+                        <Button Content="_Clear" Command="{Binding ClearLogCommand}" Margin="0,0,6,0"/>
+                        <Button Content="C_opy" Command="{Binding CopyLogCommand}" Margin="0,0,6,0"
+                                ToolTip="Copy the visible console buffer to the clipboard"/>
+                        <Button Content="Open _Log Folder" Command="{Binding OpenLogFolderCommand}" Margin="0,0,12,0"
+                                ToolTip="Open %LOCALAPPDATA%\UdonMQTT (rotated UdonMQTT_*.log files)"/>
+                        <CheckBox DockPanel.Dock="Right" Content="_Auto-scroll" IsChecked="{Binding AutoScroll}"
+                                  VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <Label Content="_Filter:" Target="{Binding ElementName=LogFilterBox}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="LogFilterBox" Text="{Binding LogFilter, UpdateSourceTrigger=PropertyChanged}"
+                                 VerticalAlignment="Center"
+                                 ToolTip="Show only lines containing this text (case-insensitive)"/>
+                    </DockPanel>
 
                     <!-- ── Log lines ── -->
                     <!-- The ScrollViewer lives inside the ItemsControl's template with content
                          scrolling, so the VirtualizingStackPanel realizes only the visible lines. -->
-                    <ItemsControl Grid.Row="2"
-                                  x:Name="LogItemsControl"
-                                  ItemsSource="{Binding LogLinesView}"
-                                  Background="#0C1220"
-                                  VirtualizingPanel.IsVirtualizing="True"
-                                  VirtualizingPanel.VirtualizationMode="Recycling"
-                                  ScrollViewer.CanContentScroll="True">
-                        <ItemsControl.Template>
-                            <ControlTemplate TargetType="ItemsControl">
-                                <ScrollViewer x:Name="LogScrollViewer"
-                                              CanContentScroll="True"
-                                              VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Auto"
-                                              Background="{TemplateBinding Background}">
-                                    <ItemsPresenter Margin="12,8"/>
-                                </ScrollViewer>
-                            </ControlTemplate>
-                        </ItemsControl.Template>
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}"
-                                           FontFamily="Consolas"
-                                           FontSize="12"
-                                           Foreground="{Binding Converter={StaticResource LogLineBrush}}"
-                                           TextWrapping="NoWrap"
-                                           Margin="0,1"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
+                    <c:Bevel Grid.Row="3" Kind="Field" Background="{StaticResource ConsoleBrush}">
+                        <ItemsControl x:Name="LogItemsControl"
+                                      ItemsSource="{Binding LogLinesView}"
+                                      Background="{StaticResource ConsoleBrush}"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling"
+                                      ScrollViewer.CanContentScroll="True">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer x:Name="LogScrollViewer"
+                                                  CanContentScroll="True"
+                                                  VerticalScrollBarVisibility="Visible"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  Background="{TemplateBinding Background}">
+                                        <ItemsPresenter Margin="4,2"/>
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}"
+                                               FontFamily="Lucida Console"
+                                               FontSize="11"
+                                               Foreground="{Binding Converter={StaticResource LogLineBrush}}"
+                                               TextWrapping="NoWrap"
+                                               Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </c:Bevel>
                 </Grid>
             </TabItem>
 
             <!-- ─────────────────────────── Tab: Settings ────────────────── -->
             <TabItem Header="Settings">
-                <Grid Background="{StaticResource BgBrush}">
+                <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="20,16" DataContext="{Binding Settings}">
+                        <StackPanel Margin="0,0,8,0" DataContext="{Binding Settings}">
 
                             <!-- MQTT Settings -->
-                            <GroupBox Header="MQTT SETTINGS">
+                            <GroupBox Header="MQTT">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -542,29 +425,27 @@
 
                                     <Button Grid.Row="8" Grid.Column="3" Grid.ColumnSpan="2"
                                             Content="Test Connection"
-                                            Style="{StaticResource SecondaryButton}"
                                             Command="{Binding TestConnectionCommand}"
                                             HorizontalAlignment="Right"
-                                            Padding="12,5" FontSize="12"
-                                            ToolTip="Connect to the broker with the current (unsaved) values and report the result — the bridge is not started."/>
+                                            ToolTip="Connect to the broker with the current (unsaved) values and report the result; the bridge is not started."/>
                                 </Grid>
                             </GroupBox>
 
                             <!-- Ingress -->
-                            <GroupBox Header="INGRESS">
+                            <GroupBox Header="Ingress">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -590,20 +471,19 @@
                                              ToolTip="A line is dropped when the world gives no sign of life (MACK, MNAK or MRDY) for this long. Default: 30, min 5"/>
 
 
-                                    <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5" FontSize="11" TextWrapping="Wrap"
-                                               Foreground="{StaticResource MutedBrush}"
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="5" TextWrapping="Wrap"
                                                Text="MIDI needs a virtual MIDI port (loopMIDI: turn its feedback detection off), VRChat started with --midi=&lt;port&gt; and a world with UdonMQTT 2.6 or newer."/>
                                 </Grid>
                             </GroupBox>
 
                             <!-- Rate Limiting -->
-                            <GroupBox Header="RATE LIMITING">
+                            <GroupBox Header="Rate limiting">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -627,20 +507,20 @@
                             </GroupBox>
 
                             <!-- Timing -->
-                            <GroupBox Header="TIMING">
+                            <GroupBox Header="Timing">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="8"/>
+                                        <RowDefinition Height="6"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
 
@@ -677,13 +557,13 @@
                             </GroupBox>
 
                             <!-- Messages & Monitoring -->
-                            <GroupBox Header="MESSAGES &amp; MONITORING">
+                            <GroupBox Header="Monitoring">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="28"/>
-                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="140"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -705,7 +585,7 @@
                             </GroupBox>
 
                             <!-- Debug -->
-                            <GroupBox Header="DEBUG">
+                            <GroupBox Header="Debug">
                                 <CheckBox Content="Enable Debug Mode (verbose console output)"
                                           IsChecked="{Binding DebugMode}"/>
                             </GroupBox>
@@ -714,11 +594,7 @@
                     </ScrollViewer>
 
                     <!-- Action bar -->
-                    <Border Grid.Row="1"
-                            Background="{StaticResource HeaderBrush}"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            BorderThickness="0,1,0,0"
-                            Padding="20,10">
+                    <Border Grid.Row="1" Padding="0,8,0,0">
                         <Grid DataContext="{Binding Settings}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -726,26 +602,20 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Margin="0,0,6,0"
-                                         Fill="{StaticResource WarningBrush}"
-                                         Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
-                                         ToolTip="{Binding ChangedSummary}"/>
-                                <TextBlock FontSize="12" Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
+                                <TextBlock Foreground="{StaticResource WarningBrush}" VerticalAlignment="Center"
                                            Margin="0,0,10,0"
                                            Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BoolToVisibility}}"
+                                           ToolTip="{Binding ChangedSummary}"
                                            Text="{Binding UnsavedCount, StringFormat={}{0} unsaved}"/>
-                                <TextBlock Text="{Binding StatusMessage}" FontSize="12"
-                                           Foreground="{StaticResource MutedBrush}"
+                                <TextBlock Text="{Binding StatusMessage}"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button Content="Reset Defaults"
-                                        Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ResetDefaultsCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Reload from Disk"
-                                        Style="{StaticResource SecondaryButton}"
                                         Command="{Binding ReloadCommand}"
                                         Margin="0,0,8,0"/>
                                 <Button Content="Save"
@@ -760,8 +630,7 @@
                     </Border>
                 </Grid>
             </TabItem>
-
-
-        </TabControl>
-    </Grid>
+            </TabControl>
+        </DockPanel>
+    </c:Bevel>
 </Window>
