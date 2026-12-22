@@ -63,7 +63,7 @@ VIAddVersionKey ProductName "${APP}"
 VIAddVersionKey ProductVersion "${VERSION}"
 VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey FileDescription "${APP} Setup"
-VIAddVersionKey LegalCopyright "MIT License"
+VIAddVersionKey LegalCopyright "Copyright (c) 2026 Cyrus Otter, MIT License"
 
 Var Panel
 Var Font
