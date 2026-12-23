@@ -269,4 +269,6 @@ UdonMQTT-Bridge adheres to all of these rules. It follows the same approach used
 
 ## License
 
-See [LICENSE](LICENSE) for details.
+MIT, see [LICENSE](LICENSE). The libraries in the download have licenses of their own, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+The release build stops when a library or its version is missing from that file.

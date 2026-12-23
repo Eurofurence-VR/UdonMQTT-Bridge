@@ -35,6 +35,23 @@ New-Item -ItemType Directory -Force $releaseDir | Out-Null
 dotnet publish $project --configuration $Configuration --runtime $Rid --self-contained false --output $payload
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 Copy-Item (Join-Path $PSScriptRoot "LICENSE") (Join-Path $payload "LICENSE.txt")
+Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $payload
+Copy-Item (Join-Path $PSScriptRoot "licenses") $payload -Recurse
+
+# --- every shipped library must be in THIRD-PARTY-NOTICES.txt with its exact version;
+#     a runtime pack only by name, because the installed .NET SDK picks its version
+$notices = [IO.File]::ReadAllLines((Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt"))
+$deps    = Get-Content (Join-Path $payload "$app.deps.json") -Raw | ConvertFrom-Json
+$target  = @($deps.targets.PSObject.Properties)[-1].Value
+$missing = foreach ($library in $target.PSObject.Properties) {
+    $name = $library.Name -replace '^runtimepack\.([^/]+)/.*', '$1' -replace "/", " "
+    if ($library.Name -eq "$app/$version" -or $notices -contains $name) { continue }
+    $files = foreach ($kind in "runtime", "native", "runtimeTargets") {
+        if ($library.Value.$kind) { $library.Value.$kind.PSObject.Properties.Name | Split-Path -Leaf }
+    }
+    if ($files | Where-Object { Test-Path (Join-Path $payload $_) }) { $name }
+}
+if ($missing) { throw "Not in THIRD-PARTY-NOTICES.txt: $($missing -join ', ')" }
 
 # --- ZIP: the tar of Windows writes ZIP files with forward slashes, relative to -C
 $zip = Join-Path $releaseDir "$app-$version-$Rid.zip"
