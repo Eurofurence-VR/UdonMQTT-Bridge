@@ -24,10 +24,11 @@ namespace UdonMQTT_Bridge
             SettingsPasswordBox.Password = _vm.Settings.Password;
             SettingsPasswordBox.PasswordChanged += SettingsPasswordBox_PasswordChanged;
 
-            // Pull PasswordBox value back from VM when settings are reloaded or reset
+            // Pull PasswordBox value back from VM when settings are reloaded or reset. Setting the box
+            // raises PasswordChanged even for the same text, so both directions only pass on a different value.
             _vm.Settings.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(_vm.Settings.Password))
+                if (e.PropertyName == nameof(_vm.Settings.Password) && SettingsPasswordBox.Password != _vm.Settings.Password)
                     SettingsPasswordBox.Password = _vm.Settings.Password;
             };
 
@@ -68,7 +69,8 @@ namespace UdonMQTT_Bridge
 
         private void SettingsPasswordBox_PasswordChanged(object _, RoutedEventArgs __)
         {
-            _vm.Settings.Password = SettingsPasswordBox.Password;
+            if (_vm.Settings.Password != SettingsPasswordBox.Password)
+                _vm.Settings.Password = SettingsPasswordBox.Password;
         }
 
         // ── Title bar ─────────────────────────────────────────────────────────
