@@ -36,6 +36,7 @@ namespace UdonMQTT
 
         public bool DebugMode { get; set; }
         public bool AutoStartOnLaunch { get; set; }
+        public bool CheckForUpdates { get; set; }
 
         // MIDI output the lines go to as frames (the world needs an UdonMQTTMidiIngress, VRChat runs with
         // --midi=<MidiDeviceName>)
@@ -79,6 +80,7 @@ namespace UdonMQTT
                 PingTimeoutSeconds = 35,                // 3 missed 10 s pings + margin
                 DebugMode = false,
                 AutoStartOnLaunch = false,
+                CheckForUpdates = true,
                 MidiDeviceName = "UdonMQTT",
                 MidiEventsPerFrame = 64,                // VRChat reads at most 128 events per frame; 64 keeps a frame plus its resend inside that
                 MidiQueryAfterMs = 1000,
@@ -158,7 +160,7 @@ namespace UdonMQTT
             }
 
             // UseTLS, AllowUntrustedCert, IgnoreCertErrors are left as-is (false is valid user value).
-            // DebugMode and AutoStartOnLaunch use key-presence checks below.
+            // DebugMode, AutoStartOnLaunch and CheckForUpdates use key-presence checks below.
 
             if (config.LogparserIntervalMS <= 0)
             {
@@ -301,6 +303,12 @@ namespace UdonMQTT
             if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.AutoStartOnLaunch), out _))
             {
                 config.AutoStartOnLaunch = defaultConfig.AutoStartOnLaunch;
+                changed = true;
+            }
+
+            if (rawDoc == null || !rawDoc.RootElement.TryGetProperty(nameof(Config.CheckForUpdates), out _))
+            {
+                config.CheckForUpdates = defaultConfig.CheckForUpdates;
                 changed = true;
             }
 

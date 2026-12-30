@@ -21,6 +21,7 @@ UdonMQTT-Bridge adds:
 - **Tray icon** that shows a connected world and its traffic
 - **Persistent console log** with timestamps, auto-scroll, and log rotation
 - **Prometheus metrics** polling for real-time observability
+- **Update check** that reports a new version on GitHub (can be turned off)
 
 ---
 
@@ -88,10 +89,17 @@ All settings are edited in-app. Changes are not applied until **Save** is clicke
 | **Timing** | Log parser interval (ms), key rotation interval (min), key grace period (min), world ping timeout (sec), min VRC process age (sec) |
 | **Monitoring** | Metrics host, metrics port |
 | **Debug** | Debug mode toggle |
+| **Updates** | Daily update check, **Check Now** button |
 
 ![UdonMQTT-Bridge Settings tab](docs/images/bridge-settings.png)
 
 **Test Connection** connects to the broker with the current (unsaved) values and reports the result without starting the bridge. Values are validated and clamped to the wire-protocol hard limits on save. **Save & Restart** (shown while the bridge runs) applies changes immediately. **Reset Defaults** restores all fields to built-in defaults without saving. **Reload from Disk** discards unsaved edits and reloads from disk.
+
+### Updates
+
+The bridge asks GitHub for its latest release when it starts and once a day after that. When there is a newer version, the top of the window shows it with a **Download...** button that opens the release page. Nothing is downloaded or installed by itself: stop the bridge, close the window and run the new installer or unpack the new ZIP.
+
+To turn the check off, clear **Check for updates every day** in the settings and click **Save**, or start the app with `--check-for-updates false`. **Check Now** works in both cases. The request goes to `api.github.com` and carries nothing but the name and version of the app.
 
 ---
 
@@ -187,6 +195,7 @@ Defaults written on first run:
 | `MidiAckTimeoutSeconds` | `30` | A line is dropped when the world shows no sign of life for this long (min 5) |
 | `DebugMode` | `false` | Enable verbose debug output |
 | `AutoStartOnLaunch` | `false` | Start bridge automatically on app launch |
+| `CheckForUpdates` | `true` | Ask GitHub for a newer version when the app starts and once a day |
 
 ---
 
@@ -221,8 +230,8 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 ```
 UdonMQTT-Bridge/
 ├── Core/               # UdonMQTT engine (MQTT, MIDI ingress, log parser, Prometheus)
-├── Services/           # Bridge lifecycle, config I/O, metrics fetching, console capture, tray icon
-├── ViewModels/         # MVVM view models (MainViewModel, SettingsViewModel, DebugViewModel)
+├── Services/           # Bridge lifecycle, config I/O, metrics fetching, console capture, tray icon, update check
+├── ViewModels/         # MVVM view models (MainViewModel, SettingsViewModel, DebugViewModel, UpdateViewModel)
 ├── Controls/           # Classic 3D borders, icons read from Windows DLLs
 ├── Converters/         # WPF value converters (bool → color/visibility, uptime formatting)
 ├── docs/               # Design backlog and README images

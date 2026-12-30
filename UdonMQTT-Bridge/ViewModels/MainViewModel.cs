@@ -10,6 +10,7 @@ namespace UdonMQTT_Bridge.ViewModels
 
         public SettingsViewModel Settings { get; }
         public DebugViewModel Debug { get; }
+        public UpdateViewModel Update { get; }
 
         // ── Process control ───────────────────────────────────────────────────
         private bool _isRunning;
@@ -47,6 +48,11 @@ namespace UdonMQTT_Bridge.ViewModels
 
             _service = new UdonMQTTService();
             Debug = new DebugViewModel(() => _service.IsRunning);
+            Update = new UpdateViewModel(() => Settings.CheckForUpdates);
+            Settings.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SettingsViewModel.CheckForUpdates)) Update.OnSettingChanged();
+            };
 
             // Wire service events
             _service.LogLine += line => Debug.AddLogLine(line);
@@ -102,6 +108,7 @@ namespace UdonMQTT_Bridge.ViewModels
         {
             _service.Dispose();
             Debug.Dispose();
+            Update.Dispose();
         }
     }
 }

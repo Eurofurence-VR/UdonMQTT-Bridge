@@ -190,6 +190,11 @@ namespace UdonMQTT_Bridge.ViewModels
             get => _config.AutoStartOnLaunch;
             set { _config.AutoStartOnLaunch = value; OnPropertyChanged(); Dirty(); }
         }
+        public bool CheckForUpdates
+        {
+            get => _config.CheckForUpdates;
+            set { _config.CheckForUpdates = value; OnPropertyChanged(); Dirty(); }
+        }
 
         // ── Commands ──────────────────────────────────────────────────────────
         public RelayCommand SaveCommand { get; }

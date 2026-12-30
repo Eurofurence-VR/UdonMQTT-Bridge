@@ -4,7 +4,7 @@
         xmlns:conv="clr-namespace:UdonMQTT_Bridge.Converters"
         xmlns:c="clr-namespace:UdonMQTT_Bridge.Controls"
         Title="UdonMQTT Bridge"
-        Width="800" Height="740"
+        Width="800" Height="760"
         MinWidth="720" MinHeight="560"
         Background="{StaticResource FaceBrush}"
         Foreground="{StaticResource TextBrush}"
@@ -94,6 +94,13 @@
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="_Start" Command="{Binding StartCommand}" Margin="0,0,6,0"/>
                     <Button Content="S_top" Command="{Binding StopCommand}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,24,0"
+                            DataContext="{Binding Update}"
+                            Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding Notice}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button Content="_Download..." Command="{Binding DownloadCommand}"
+                            ToolTip="Opens the page of the new version on GitHub"/>
                 </StackPanel>
                 <Grid Width="32" Height="32" Margin="0,0,12,0">
                     <Image Source="{c:WindowsIcon netshell.dll, 112}" RenderOptions.BitmapScalingMode="NearestNeighbor"
@@ -583,6 +590,18 @@
                             <GroupBox Header="Debug">
                                 <CheckBox Content="Enable Debug Mode (verbose console output)"
                                           IsChecked="{Binding DebugMode}"/>
+                            </GroupBox>
+
+                            <!-- Updates -->
+                            <GroupBox Header="Updates">
+                                <DockPanel DataContext="{Binding DataContext.Update, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <Button DockPanel.Dock="Right" Content="Check Now" Command="{Binding CheckCommand}"/>
+                                    <CheckBox Content="Check for updates every day" VerticalAlignment="Center" Margin="0,0,20,0"
+                                              IsChecked="{Binding DataContext.Settings.CheckForUpdates, RelativeSource={RelativeSource AncestorType=Window}}"
+                                              ToolTip="Asks GitHub for the latest version when the app starts and once a day. A new version is shown at the top of the window; nothing is installed by itself."/>
+                                    <TextBlock Text="{Binding Result}" ToolTip="{Binding Result}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                </DockPanel>
                             </GroupBox>
 
                         </StackPanel>
