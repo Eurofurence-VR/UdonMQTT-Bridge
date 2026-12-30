@@ -215,7 +215,7 @@ To build the two release files (portable ZIP and installer) into `out\release`:
 .\build-publish.ps1
 ```
 
-The installer is an [NSIS](https://nsis.sourceforge.io) script in `installer/`; the build script downloads the NSIS version it needs. The telephone and connection icons are read at run time from the DLLs of the installed Windows.
+The installer is an [NSIS](https://nsis.sourceforge.io) script in `installer/`; the build script downloads the NSIS version it needs. The telephone and connection icons are read at run time from the DLLs of the installed Windows. `installer/make-icon.ps1` draws the application icon.
 
 To produce a self-contained executable:
 
@@ -279,5 +279,7 @@ UdonMQTT-Bridge adheres to all of these rules. It follows the same approach used
 ## License
 
 MIT, see [LICENSE](LICENSE). The libraries in the download have licenses of their own, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+The keyboard and the plug in the application icon come from the MIDI icon of Windows 95. They are Microsoft's artwork and not covered by the MIT License.
 
 The release build stops when a library or its version is missing from that file.
