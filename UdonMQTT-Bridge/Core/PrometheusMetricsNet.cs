@@ -376,6 +376,8 @@ namespace UdonMQTT
         public static void SetLogfileFound(bool found)
         {
             LogfileFound.Set(found ? 1 : 0);
+            // the ping age in the UI belongs to the world session of the open log
+            if (!found) Interlocked.Exchange(ref lastPingUnixSeconds, 0);
         }
 
         public static void SetWorldConnected(bool connected)

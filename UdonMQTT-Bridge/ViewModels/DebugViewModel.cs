@@ -203,11 +203,25 @@ namespace UdonMQTT_Bridge.ViewModels
 
             MetricsAvailable = snap.Available;
 
-            // the snapshot of a stopped bridge has every state off; the counters keep their last values
+            // the snapshot of a stopped bridge has every state off and no last ping; the counters keep their last values
             MqttConnected = snap.MqttConnected;
             LogfileFound = snap.LogfileFound;
             MidiPortFound = snap.MidiPortFound;
             WorldConnected = snap.WorldConnected;
+
+            if (snap.LastPingUnixSeconds > 0)
+            {
+                long age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - snap.LastPingUnixSeconds;
+                if (age < 0) age = 0;
+                LastPingDisplay = age < 120 ? $"{age} s ago" : $"{age / 60} min ago";
+                LastPingStale = age > LastPingStaleSeconds;
+            }
+            else
+            {
+                LastPingDisplay = "—";
+                LastPingStale = false;
+            }
+
             if (!snap.Available) return;
 
             MessagesPublished = snap.MqttMessagesPublished;
@@ -222,19 +236,6 @@ namespace UdonMQTT_Bridge.ViewModels
             MidiResends = snap.MidiFramesResent;
             QueueDepth = snap.IngressQueueDepth;
             UptimeSeconds = snap.ProcessUptimeSeconds;
-
-            if (snap.LastPingUnixSeconds > 0)
-            {
-                long age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - snap.LastPingUnixSeconds;
-                if (age < 0) age = 0;
-                LastPingDisplay = age < 120 ? $"{age} s ago" : $"{age / 60} min ago";
-                LastPingStale = age > LastPingStaleSeconds;
-            }
-            else
-            {
-                LastPingDisplay = "—";
-                LastPingStale = false;
-            }
 
             // Rebuild rows only when the subscription membership changed; counter
             // columns update in place via the rows' change notifications, so the
